@@ -10,7 +10,7 @@ The app should focus on the core workflow:
 2. Organize books with tags, browse the library, and search for books.
 3. Track reading status.
 4. Send books to Kobo over USB.
-5. Later, explore local Wi-Fi transfer.
+5. After USB support, test local Wi-Fi transfer with the built-in Kobo **Sync** function.
 
 No accounts, cloud backend, plugins, conversion engine, or multi-user features.
 
@@ -632,26 +632,44 @@ The user should not need a separate complicated device mode.
 
 ## Wi-Fi Support
 
-Not part of the MVP.
+Wi-Fi sync is optional and outside the MVP. Implement USB transfer first.
+Keep USB transfer available without Wi-Fi setup.
 
-Future investigation:
+The preferred approach is to implement the necessary parts of the Kobo Sync API
+in the desktop app's Go backend. The standard Kobo software requests books
+from the app over the local network. This requires no additional software on
+the reader, separate server installation, or cloud service.
 
-- OPDS server
-- mDNS / Bonjour discovery
-- KOReader integration
-- Calibre wireless-device protocol
+### Compatibility test
 
-The intended architecture remains:
+The API is unofficial. Test each target model and firmware version before
+claiming support. Start with one EPUB.
 
-```text
-Desktop Hylla
-      │
-      │ local Wi-Fi
-      ▼
-     Kobo
-```
+1. Connect the reader over USB. Back up `.kobo/Kobo/Kobo eReader.conf`.
+2. Set `api_endpoint` to a stable local address for the desktop app.
+3. Eject the reader and connect it to the same local network as the computer.
+4. With the app running, press **Sync** on the reader. Check that the book
+   appears with the correct cover and metadata and opens in the standard reader.
+5. Repeat the sync. Check that the reader does not download the book again.
+6. Check Kobo Store access and purchased book sync with the app running and
+   closed. Restore the original endpoint over USB and verify normal sync.
 
-No cloud intermediary.
+Changing the endpoint can interrupt Kobo services. Use the test results to
+decide whether the app needs to forward requests to the Kobo Store.
+
+### First Wi-Fi release
+
+- Keep Wi-Fi sync off by default. Explain the effect on Kobo services before setup.
+- Automate the backup and endpoint change over USB. Provide a USB action to
+  restore the original setting without overwriting unrelated changes.
+- Let the user select **Send to Kobo** for individual EPUBs. Only offer
+  selected books to the paired reader.
+- When the user presses **Sync**, transfer only new or changed books.
+  The desktop app must be running and reachable at the configured address.
+- Let the reader manage downloaded files. Do not edit its database directly.
+
+Test PDF compatibility separately. Defer collections, reading status, and
+reading progress sync to later work.
 
 ## Non-Goals
 
