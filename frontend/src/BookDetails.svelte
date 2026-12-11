@@ -1,6 +1,6 @@
 <script lang="ts">
   import BookCover from "./BookCover.svelte";
-  import ReadingStatusSelect from "./ReadingStatusSelect.svelte";
+  import ReadingStatusMenu from "./ReadingStatusMenu.svelte";
   import DeleteBookButton from "./DeleteBookButton.svelte";
   import MetadataEditor from "./MetadataEditor.svelte";
   import Icon from "./Icon.svelte";
@@ -30,7 +30,7 @@
       {/key}
       <div class="detail-status-control">
         <span>Reading status</span>
-        <ReadingStatusSelect value={selectedBook.ReadingStatus} title={selectedBook.Title} disabled={busy}
+        <ReadingStatusMenu value={selectedBook.ReadingStatus} title={selectedBook.Title} disabled={busy}
           onChange={(status) => onStatusChange(selectedBook!, status)} />
       </div>
       <dl>

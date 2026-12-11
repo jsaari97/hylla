@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dropdown from "./Dropdown.svelte";
   import Icon from "./Icon.svelte";
   import type { BookView } from "./libraryView";
 
@@ -11,6 +12,12 @@
   export let cancelled: boolean;
   export let cancelImport: (() => void) | null;
   export let onImport: () => void;
+
+  const sortOptions = [
+    { value: "recent", label: "Date added" },
+    { value: "title", label: "Title" },
+    { value: "author", label: "Author" },
+  ];
 </script>
 
 <header class="library-toolbar">
@@ -34,14 +41,11 @@
     <span>{filteredCount} {filteredCount === 1 ? "book" : "books"}</span>
   {/if}
   <div class="collection-controls">
-    <label class="sort-field">
+    <div class="sort-field">
       <span>Sort by</span>
-      <select bind:value={sortOrder} aria-label="Sort books">
-        <option value="recent">Date added</option>
-        <option value="title">Title</option>
-        <option value="author">Author</option>
-      </select>
-    </label>
+      <Dropdown label="Sort books by" options={sortOptions} value={sortOrder}
+        onChange={(order) => sortOrder = order} />
+    </div>
     <div class="view-switch" role="group" aria-label="Book view">
       <button type="button" class:active={bookView === "grid"} aria-label="Grid view" title="Grid view"
         aria-pressed={bookView === "grid"} onclick={() => bookView = "grid"}><Icon name="grid" size={14} /></button>

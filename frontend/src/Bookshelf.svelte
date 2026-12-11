@@ -1,6 +1,6 @@
 <script lang="ts">
   import BookCover from "./BookCover.svelte";
-  import ReadingStatusSelect from "./ReadingStatusSelect.svelte";
+  import ReadingStatusMenu from "./ReadingStatusMenu.svelte";
   import type { Book, ReadingStatus } from "../bindings/github.com/jsaari97/hylla/internal/books/models";
   import { authorNames, type BookView } from "./libraryView";
 
@@ -43,7 +43,7 @@
           <div class="book-caption">
             <span class="format-label">{book.Format.toUpperCase()}</span>
             <div class="book-status-control">
-              <ReadingStatusSelect value={book.ReadingStatus} title={book.Title} disabled={busy}
+              <ReadingStatusMenu value={book.ReadingStatus} title={book.Title} disabled={busy}
                 onChange={(status) => onStatusChange(book, status)} />
             </div>
           </div>

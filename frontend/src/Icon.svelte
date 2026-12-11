@@ -1,7 +1,9 @@
 <script lang="ts">
-  export let name: "books" | "search" | "plus" | "close" | "unread" | "reading" | "read" | "folder" | "grid" | "list";
+  export let name: "check" | "chevron" | "books" | "search" | "plus" | "close" | "unread" | "reading" | "read" | "folder" | "grid" | "list";
   export let size = 16;
   const paths = {
+    check: "m5 12 4 4 10-10",
+    chevron: "m6 9 6 6 6-6",
     books: "M4 3h4v17H4zM8 5h4v15H8M15 3l4-1 4 17-4 1z",
     search: "M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
     plus: "M12 5v14M5 12h14",
