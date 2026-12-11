@@ -74,8 +74,8 @@ h1, h2, h3, p { margin: 0; }
 .book-card { width: 100%; flex: 1; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; min-width: 0; padding: 8px; border-radius: 7px; text-align: left; gap: 0; }
 .book-item:hover { background: #ebefeb; }
 .book-item.selected { background: #e3ece5; border-color: #a3bba9; }
-.cover-well { display: flex; justify-content: center; align-items: flex-end; height: 178px; margin-bottom: 12px; }
-.image-cover, .format-cover { display: flex; width: 118px; height: 174px; flex-shrink: 0; }
+.cover-well { display: flex; justify-content: center; align-items: flex-end; height: 164px; margin-bottom: 12px; }
+.image-cover, .format-cover { display: flex; width: 118px; height: 164px; flex-shrink: 0; }
 .image-cover { align-items: flex-end; justify-content: center; }
 .image-cover img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; border-radius: 2px 4px 4px 2px; box-shadow: 0 3px 7px #17291c20, 0 1px 2px #17291c1a; }
 .format-cover { flex-direction: column; justify-content: space-between; padding: 14px 12px 16px; border-radius: 2px 4px 4px 2px; color: #f4f5ee; background: #596e5c; box-shadow: inset 4px 0 0 #00000012, inset 5px 0 0 #ffffff12, 0 3px 7px #17291c20; }
