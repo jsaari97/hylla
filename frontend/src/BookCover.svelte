@@ -19,8 +19,10 @@
       source = "";
       return;
     }
-    const entry = covers.get(id) ?? { request: GetCover(id), users: 0 };
-    covers.set(id, entry);
+    // The parent can clear its selection before this component unmounts.
+    const bookID = id;
+    const entry = covers.get(bookID) ?? { request: GetCover(bookID), users: 0 };
+    covers.set(bookID, entry);
     entry.users++;
     let mounted = true;
     void entry.request.then((cover) => {
@@ -31,7 +33,7 @@
     return () => {
       mounted = false;
       if (--entry.users === 0) {
-        covers.delete(id);
+        covers.delete(bookID);
         void entry.request.cancel().catch(() => {});
       }
     };
