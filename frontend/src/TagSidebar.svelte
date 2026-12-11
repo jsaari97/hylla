@@ -6,6 +6,7 @@
 
   export let tags: Tag[];
   export let books: Book[];
+  export let counts: Map<string, number>;
   export let busy: boolean;
   export let filter: TagFilter;
   export let changeTags: ChangeTags;
@@ -16,14 +17,6 @@
   let deleting = false;
   let failed = false;
 
-  function countTags(items: Book[]) {
-    const counts = new Map<string, number>();
-    for (const book of items) {
-      for (const tag of book.Tags ?? []) counts.set(tag.ID, (counts.get(tag.ID) ?? 0) + 1);
-    }
-    return counts;
-  }
-  $: counts = countTags(books);
   $: affected = target ? counts.get(target.ID) ?? 0 : 0;
   $: action = deleting ? "Delete tag" : target ? "Rename tag" : "Create tag";
 

@@ -193,3 +193,15 @@ h1, h2, h3, p { margin: 0; }
 
 .tag-chip { background: var(--selection); color: #274c37; border-radius: 12px; font-size: 11px; min-height: 23px; padding: 3px 8px; overflow-wrap: anywhere; max-width: 100%; }
 .tag-chip:enabled:hover { background: #cddfd2; }
+
+.book-popup {
+  position: fixed;
+  z-index: 100;
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 34px #162b2026, 0 2px 6px #162b2012;
+  font-size: 13px;
+}

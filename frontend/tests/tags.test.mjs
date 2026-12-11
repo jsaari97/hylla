@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clearTags, matchesTags, toggleTag } from "../src/tags.ts";
+import { clearTags, countTags, matchesTags, tagChoices, toggleTag } from "../src/tags.ts";
 
 const sql = { ID: "1", Name: "SQL" };
 const tech = { ID: "2", Name: "Tech" };
@@ -22,4 +22,16 @@ test("a named tag replaces Untagged", () => {
   assert.deepEqual(results(empty), [null]);
   assert.ok(matchesTags([], empty));
   assert.deepEqual(toggleTag(empty, tech.ID), toggleTag(clearTags(), tech.ID));
+});
+
+test("tag groups keep their initial order while library counts change", () => {
+  const initial = new Set([tech.ID]);
+  const tags = [sql, tech];
+  assert.deepEqual(tagChoices(tags, initial, ""), { assigned: [tech], other: [sql], canCreate: false });
+  const counts = countTags(library.map(Tags => ({ Tags })));
+  assert.equal(counts.get(sql.ID), 2);
+  assert.equal(counts.get(tech.ID), 2);
+  assert.deepEqual(tagChoices(tags, initial, " SQL "), { assigned: [], other: [sql], canCreate: false });
+  assert.deepEqual(tagChoices(tags, initial, "tec"), { assigned: [tech], other: [], canCreate: true });
+  assert.equal(tagChoices(tags, initial, "  ").canCreate, false);
 });

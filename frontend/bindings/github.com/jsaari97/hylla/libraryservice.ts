@@ -45,6 +45,10 @@ export function ImportFiles(paths: string[] | null): $CancellablePromise<$models
     return $Call.ByID(726300234, paths);
 }
 
+export function OpenBook(id: string, reveal: boolean): $CancellablePromise<void> {
+    return $Call.ByID(4084180579, id, reveal);
+}
+
 export function OpenLibrary(): $CancellablePromise<string> {
     return $Call.ByID(2423459937);
 }

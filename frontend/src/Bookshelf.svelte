@@ -4,6 +4,8 @@
   import type { Book, ReadingStatus } from "../bindings/github.com/jsaari97/hylla/internal/books/models";
   import { authorNames, type BookView } from "./libraryView";
 
+  import type { Anchor } from "./popup";
+  export let onMenu: (id: string, anchor: Anchor) => void;
   export let visibleBooks: Book[];
   export let libraryEmpty: boolean;
   export let selectedID: string;
@@ -12,6 +14,16 @@
   export let onSelect: (id: string) => void;
   export let onClearFilters: () => void;
   export let onStatusChange: (book: Book, status: ReadingStatus) => Promise<void>;
+
+  function showMenu(event: MouseEvent | KeyboardEvent, id: string) {
+    event.preventDefault();
+    if (busy) return;
+    const item = event.currentTarget as HTMLElement;
+    const trigger = item.querySelector("button") ?? item;
+    const rect = trigger.getBoundingClientRect();
+    const pointer = event instanceof MouseEvent && (event.clientX || event.clientY);
+    onMenu(id, { trigger, x: pointer ? event.clientX : rect.left, y: pointer ? event.clientY : rect.top + 16 });
+  }
 </script>
 
 <section class="bookshelf" aria-label="Books">
@@ -31,8 +43,11 @@
     {/if}
     <div class:book-grid={bookView === "grid"} class:book-list={bookView === "list"}>
       {#each visibleBooks as book (book.ID)}
-        <div class="book-item" class:selected={selectedID === book.ID}>
-          <button type="button" class="book-card"
+        <div role="group" oncontextmenu={(event) => showMenu(event, book.ID)} class="book-item" class:selected={selectedID === book.ID}>
+          <button type="button" class="book-card" aria-haspopup="menu"
+            onkeydown={(event) => {
+              if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) showMenu(event, book.ID);
+            }}
             aria-pressed={selectedID === book.ID} onclick={() => onSelect(book.ID)}>
             <span class="cover-well"><BookCover id={book.ID} title={book.Title} format={book.Format} /></span>
             <span class="book-summary">

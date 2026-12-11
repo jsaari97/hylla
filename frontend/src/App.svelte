@@ -1,7 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import BookMenu from "./BookMenu.svelte";
+  import TagPicker from "./TagPicker.svelte";
+  import type { Anchor } from "./popup";
   import TagSidebar from "./TagSidebar.svelte";
-  import { clearTags, matchesTags, toggleTag, type ChangeTags } from "./tags";
+  import { countTags, clearTags, matchesTags, toggleTag, type ChangeTags } from "./tags";
   import BookDetails from "./BookDetails.svelte";
   import Bookshelf from "./Bookshelf.svelte";
   import ImportResults from "./ImportResults.svelte";
@@ -10,7 +13,7 @@
   import LibraryToolbar from "./LibraryToolbar.svelte";
   import { authorNames, statusViews, type BookView } from "./libraryView";
   import { Events, type CancellablePromise } from "@wailsio/runtime";
-  import { CreateLibrary, DeleteBook, OpenLibrary, GetLibrary, ImportBooks, ImportFiles, SetReadingStatus, UpdateBookMetadata } from "../bindings/github.com/jsaari97/hylla/libraryservice";
+  import { CreateLibrary, DeleteBook, OpenBook, OpenLibrary, GetLibrary, ImportBooks, ImportFiles, SetReadingStatus, UpdateBookMetadata } from "../bindings/github.com/jsaari97/hylla/libraryservice";
   import type { Book, ReadingStatus, Tag } from "../bindings/github.com/jsaari97/hylla/internal/books/models";
   import type { FileImportResult } from "../bindings/github.com/jsaari97/hylla/models";
 
@@ -44,6 +47,25 @@
     return String(b.CreatedAt).localeCompare(String(a.CreatedAt)) || a.ID.localeCompare(b.ID);
   });
   $: selectedBook = visibleBooks.find((book) => book.ID === selectedID);
+
+  let details: BookDetails;
+  let panel: { kind: "menu" | "tags"; id: string; anchor: Anchor } | undefined;
+  $: counts = countTags(books);
+  $: target = books.find(book => book.ID === panel?.id);
+
+  function closePanel() {
+    panel = undefined;
+  }
+
+  async function openFile(id: string, reveal: boolean) {
+    closePanel();
+    errorMessage = "";
+    try {
+      await OpenBook(id, reveal);
+    } catch (error) {
+      errorMessage = message(error);
+    }
+  }
 
   function message(error: unknown) {
     return error instanceof Error ? error.message : String(error);
@@ -199,7 +221,7 @@
   {#if libraryPath}
     <main class="library-shell" aria-busy={busy}>
       <LibrarySidebar {libraryPath} {books} bind:statusFilter bind:formatFilter>
-        <TagSidebar {tags} {books} {busy} {changeTags} bind:filter={tagFilter} />
+        <TagSidebar {counts} {tags} {books} {busy} {changeTags} bind:filter={tagFilter} />
       </LibrarySidebar>
 
       <section class="workspace" aria-label="Book library">
@@ -223,6 +245,7 @@
           <ImportResults {results} onDismiss={() => results = []} onShowBook={showBook} />
           <Bookshelf
             {visibleBooks} libraryEmpty={books.length === 0} {selectedID} {bookView} {busy}
+            onMenu={(id, anchor) => { selectedID = id; panel = { kind: "menu", id, anchor }; }}
             onSelect={(id) => selectedID = id}
             onClearFilters={clearFilters}
             onStatusChange={changeReadingStatus}
@@ -231,9 +254,26 @@
       </section>
 
       <BookDetails
-        {selectedBook} {busy} {tags} {changeTags} onClose={() => selectedID = ""}
+        bind:this={details} {selectedBook} {busy}
+        onTags={(anchor) => panel = { kind: "tags", id: selectedID, anchor }} onClose={() => selectedID = ""}
         onStatusChange={changeReadingStatus} onSave={saveMetadata} onDelete={deleteBook}
       />
+      {#if panel && target}
+        {@const book = target}
+        {@const anchor = panel.anchor}
+        {#key anchor}
+          {#if panel.kind === "menu"}
+            <BookMenu {book} {anchor} close={closePanel}
+              onFile={(reveal) => openFile(book.ID, reveal)}
+              onStatus={(status) => { closePanel(); void changeReadingStatus(book, status); }}
+              onTags={() => panel = { kind: "tags", id: book.ID, anchor }}
+              onEdit={() => { closePanel(); details.editMetadata(); }}
+              onDelete={() => { closePanel(); details.confirmDelete(); }} />
+          {:else}
+            <TagPicker {book} {anchor} {tags} {counts} {busy} {changeTags} close={closePanel} />
+          {/if}
+        {/key}
+      {/if}
     </main>
   {:else}
     <LibrarySetup

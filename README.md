@@ -14,7 +14,10 @@ covers, and metadata in one local directory. The primary platform is macOS.
 - Delete a book and its cover from the library after confirmation.
 - Edit titles and author names in the book detail view.
 - Filter by format or reading status, and sort by title, author, or date added.
-- Add tags in Book details. Use the sidebar to create, rename, or delete tags.
+- Right-click a book in either view to open the library copy, show it in
+  Finder, change its reading status, edit tags or metadata, or delete it.
+- Search, create, assign, and remove tags in the book menu or Book details.
+  Changes take effect immediately. Use the sidebar to rename or delete tags.
 - Select multiple tags with Match all or Match any, or select Untagged.
 - Switch between a cover grid and a list with small cover thumbnails.
 

@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sync"
 
 	"github.com/jsaari97/hylla/internal/books"
@@ -284,4 +286,38 @@ func (service *LibraryService) SetBookTag(ctx context.Context, bookID, tagID str
 		return fmt.Errorf("open a library first")
 	}
 	return service.current.SetBookTag(ctx, bookID, tagID, assigned)
+}
+
+func (service *LibraryService) OpenBook(ctx context.Context, id string, reveal bool) error {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	if service.current == nil {
+		return fmt.Errorf("open a library first")
+	}
+	path, err := service.current.BookPath(ctx, id)
+	if err != nil {
+		return err
+	}
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.CommandContext(ctx, "/usr/bin/open", path)
+		if reveal {
+			cmd = exec.CommandContext(ctx, "/usr/bin/open", "-R", path)
+		}
+	case "windows":
+		cmd = exec.CommandContext(ctx, "rundll32.exe", "url.dll,FileProtocolHandler", path)
+		if reveal {
+			cmd = exec.CommandContext(ctx, "explorer.exe", "/select,", path)
+		}
+	default:
+		if reveal {
+			path = filepath.Dir(path)
+		}
+		cmd = exec.CommandContext(ctx, "xdg-open", path)
+	}
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("cannot open book location or file: %w", err)
+	}
+	return nil
 }

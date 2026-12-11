@@ -1,17 +1,19 @@
 <script lang="ts">
   import BookTags from "./BookTags.svelte";
-  import type { ChangeTags } from "./tags";
+  import type { Anchor } from "./popup";
   import BookCover from "./BookCover.svelte";
   import ReadingStatusMenu from "./ReadingStatusMenu.svelte";
   import DeleteBookButton from "./DeleteBookButton.svelte";
   import MetadataEditor from "./MetadataEditor.svelte";
   import Icon from "./Icon.svelte";
-  import type { Book, ReadingStatus, Tag } from "../bindings/github.com/jsaari97/hylla/internal/books/models";
+  import type { Book, ReadingStatus } from "../bindings/github.com/jsaari97/hylla/internal/books/models";
   import { authorNames } from "./libraryView";
 
   export let selectedBook: Book | undefined;
-  export let tags: Tag[];
-  export let changeTags: ChangeTags;
+  export let onTags: (anchor: Anchor) => void;
+  let deletion: DeleteBookButton;
+  export function confirmDelete() { deletion.show(); }
+  export function editMetadata() { editingID = selectedID; }
   export let busy: boolean;
   export let onClose: () => void;
   export let onStatusChange: (book: Book, status: ReadingStatus) => Promise<void>;
@@ -29,7 +31,7 @@
     {#if selectedBook}
       {#if editingID !== selectedBook.ID}
         <button type="button" class="edit" aria-label="Edit metadata" disabled={busy}
-          onclick={() => editingID = selectedID}>
+          onclick={editMetadata}>
           <Icon name="edit" size={13} />Edit
         </button>
       {/if}
@@ -61,7 +63,7 @@
               onChange={(status) => onStatusChange(book, status)} />
           </div>
         </div>
-        <BookTags {book} {tags} {busy} {changeTags} />
+        <BookTags {book} {busy} onEdit={onTags} />
         <dl>
           <div>
             <dt><Icon name="file" size={14} />File name</dt>
@@ -73,7 +75,7 @@
             <dd>{new Date(book.CreatedAt).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</dd>
           </div>
         </dl>
-        <DeleteBookButton {book} {busy} {onDelete} />
+        <DeleteBookButton bind:this={deletion} {book} {busy} {onDelete} />
       </div>
     {/key}
   {:else}

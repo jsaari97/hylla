@@ -7,13 +7,15 @@
   export let onDelete: (id: string) => Promise<void>;
   let dialog: HTMLDialogElement;
 
+  export function show() { dialog.showModal(); }
+
   function confirmDeletion() {
     dialog.close();
     void onDelete(book.ID);
   }
 </script>
 
-<button type="button" class="remove" disabled={busy} onclick={() => dialog.showModal()}>
+<button type="button" class="remove" disabled={busy} onclick={show}>
   <Icon name="trash" size={14} />Delete book…
 </button>
 <dialog bind:this={dialog} aria-labelledby="delete-title" aria-describedby="delete-description">
