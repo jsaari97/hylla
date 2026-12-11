@@ -1,7 +1,11 @@
 <script lang="ts">
-  export let name: "check" | "chevron" | "books" | "search" | "plus" | "close" | "unread" | "reading" | "read" | "folder" | "grid" | "list";
+  export let name: "edit" | "trash" | "file" | "calendar" | "check" | "chevron" | "books" | "search" | "plus" | "close" | "unread" | "reading" | "read" | "folder" | "grid" | "list";
   export let size = 16;
   const paths = {
+    edit: "m15 5 4 4M4 20l4-1L21 6l-4-4L4 15z",
+    trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7",
+    file: "M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h4",
+    calendar: "M3 5h18v16H3zM7 3v4m10-4v4M3 10h18",
     check: "m5 12 4 4 10-10",
     chevron: "m6 9 6 6 6-6",
     books: "M4 3h4v17H4zM8 5h4v15H8M15 3l4-1 4 17-4 1z",
