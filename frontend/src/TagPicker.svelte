@@ -2,7 +2,7 @@
   import type { Book, Tag } from "../bindings/github.com/jsaari97/hylla/internal/books/models";
   import { CreateTag, SetBookTag } from "../bindings/github.com/jsaari97/hylla/libraryservice";
   import { tagChoices, type ChangeTags } from "./tags";
-  import { popup, type Anchor } from "./popup";
+  import { popup, popupMotion, type Anchor } from "./popup";
   import Icon from "./Icon.svelte";
 
   export let book: Book;
@@ -55,6 +55,7 @@
 </script>
 
 <div class="book-popup picker" role="dialog" aria-label={'Edit tags for ' + book.Title}
+  in:popupMotion|global out:popupMotion|global={{ closing: true }}
   tabindex="-1" use:popup={{ anchor, close }} onkeydown={navigate}>
   <header>Edit tags<button onclick={() => { close(); anchor.trigger.focus({ preventScroll: true }); }}>Done</button></header>
   <div class="search">
@@ -96,6 +97,6 @@
   .choices button { width: 100%; justify-content: start; text-align: left; padding: 5px 8px; overflow-wrap: anywhere; }
   span { display: flex; flex: 0 0 15px; }
   small { margin-left: auto; color: #606c64; font-variant-numeric: tabular-nums; }
-  [aria-pressed="true"] { background: #edf4ee; color: var(--accent); }
-  button:hover, button:focus-visible { background: var(--selection); outline-offset: -2px; }
+  [aria-pressed="true"] { background: #36634b10; color: var(--accent); }
+  button:is(:hover, :focus-visible) small { color: inherit; }
 </style>

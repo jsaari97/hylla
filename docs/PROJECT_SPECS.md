@@ -21,7 +21,7 @@ No accounts, cloud backend, plugins, conversion engine, or multi-user features.
 - **Svelte + TypeScript** — UI
 - **SQLite** — local metadata and application state
 
-Primary target: **macOS**
+The primary platform is **macOS 13 or later**.
 
 Linux and Windows support can come later.
 
@@ -270,6 +270,9 @@ The import handler must protect the application from malformed files. Read EPUB 
 
 ## Metadata
 
+Hylla currently extracts titles and authors and obtains covers for both formats.
+The lists below also include planned fields.
+
 ### EPUB
 
 Extract where available:
@@ -336,12 +339,17 @@ Provide a simple main view containing:
 
 Support:
 
-- search by title
-- search by author
+- switch between the cover grid and the list with small cover images
+- search by title, author, or file name
 - sort by title, author, or import date
 - combine search text, format, reading status, and tag filters
 - selecting a book
 - deleting a book
+
+Right-click a book in either view to select it and open its menu.
+With keyboard focus on a book, press Shift+F10 to open the same menu.
+The menu can open the library copy in the default application or show it in Finder.
+It also gives access to reading status, tags, metadata, and deletion.
 
 Use simple substring search. Do not add fuzzy search or full-text search in the MVP.
 
@@ -399,8 +407,11 @@ Tag changes affect only the library database. Keep the book files and cover grid
 
 ### Manage tags
 
-- In Book details, show tags below Reading status. Select **Add tag** to search existing tags or create one.
-- Show each tag as a neutral label. Select **×** to remove it from this book only. Save each change immediately.
+- In Book details, show assigned tags below Reading status. Select **Edit** or **Add tags** to open the tag picker.
+- Select **Edit tags…** in the book menu to open the same picker.
+- Search for a tag or create one. Select a row to add or remove that tag for this book.
+- Show a check mark for each assigned tag and the library count for each tag. Save each change immediately.
+- Keep the picker open and the rows in place during changes. Select **Done** or press Escape to close it.
 - Trim spaces from both ends of a name. Reject empty names. Treat `SQL` and `sql` as the same tag.
 - In the sidebar, put **Tags** below **Formats**. Use **+** to create a tag.
 - Use the tag context menu to rename or delete a tag across the library. Confirm deletion and show how many books it affects.
@@ -427,29 +438,14 @@ Use **Clear** in the Tags section to remove all tag filters. Keep the other filt
 
 ## Book Detail View
 
-Display:
+The panel shows the cover, title, authors, file format, original file name,
+date added, reading status, and tags.
 
-- cover
-- title
-- author(s)
-- description
-- series
-- publication metadata
-- file format
-- filename
-- file size
-- page count where available
-- reading status
-- tags
+Users can edit the title and authors, change reading status, manage tags,
+and delete the book after confirmation. The book menu provides **Show in Finder**.
 
-Actions:
-
-- change reading status
-- add or remove tags
-- edit metadata
-- reveal file in Finder/file manager
-- delete book
-- send/remove from Kobo once device support exists
+Planned additions include the description, series, publication data, file size,
+and page count when available. Kobo actions depend on device support.
 
 ## Core Book Model
 
@@ -687,6 +683,9 @@ Hylla is initially a **library and device-management application**, not a readin
 
 ## Delivery Milestones
 
+Hylla includes the local workflow, EPUB and PDF metadata extraction, tags, and filters.
+The acceptance cases below define the checks for these features. Kobo support remains planned.
+
 ### Milestone 1: Complete local workflow
 
 The first usable version must support this complete workflow:
@@ -695,7 +694,7 @@ The first usable version must support this complete workflow:
 2. Select or create a library directory.
 3. Import an EPUB or PDF.
 4. Validate the file and copy it into the managed library.
-5. Use the file name as the title and use a standard format cover.
+5. Use the file name if the title is missing. Use a standard format cover if cover generation fails.
 6. Store the book in SQLite.
 7. Display and search the book.
 8. Change its reading status.
@@ -709,7 +708,8 @@ Add best-effort EPUB metadata and cover extraction. A metadata error must not st
 
 ### Milestone 3: PDF metadata
 
-Add best-effort PDF metadata and page count extraction. Use the first-page PDF cover with a standard cover as a fallback.
+Hylla reads PDF titles and authors when available. It uses a standard cover
+if it cannot render the first page. PDF page count extraction is still pending.
 
 PDF first-page covers use CoreGraphics on macOS and PDFium WebAssembly on other platforms.
 

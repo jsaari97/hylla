@@ -1,5 +1,6 @@
 <script lang="ts" generics="T extends string">
   import type { ComponentProps } from "svelte";
+  import { popupMotion } from "./popup";
   import Icon from "./Icon.svelte";
 
   type Option = {
@@ -46,11 +47,13 @@
     menu.style.top = Math.max(8, top) + "px";
     menu.style.left = Math.max(8, rect.right - menu.offsetWidth) + "px";
 
+    menu.style.transformOrigin = top === below ? "top right" : "bottom right";
+
     const items = Array.from(menu.querySelectorAll("button"));
     items[options.indexOf(current)].focus({ preventScroll: true });
 
     function dismiss(event: Event) {
-      if (!event.composedPath().includes(menu) && !event.composedPath().includes(trigger)) open = false;
+      if (!menu.inert && !event.composedPath().includes(menu) && !event.composedPath().includes(trigger)) open = false;
     }
     function navigate(event: KeyboardEvent) {
       const index = items.indexOf(document.activeElement as HTMLButtonElement);
@@ -92,7 +95,8 @@
 </button>
 
 {#if open}
-  <div class="menu" role="menu" aria-label={label} use:showMenu>
+  <div class="book-popup menu" role="menu"
+    in:popupMotion out:popupMotion={{ closing: true }} aria-label={label} use:showMenu>
     {#each options as option (option.value)}
       <button type="button" role="menuitemradio" aria-checked={option.value === value}
         tabindex="-1" onclick={() => choose(option.value)}>
@@ -122,21 +126,7 @@
     background-image: linear-gradient(#17291c0d, #17291c0d);
   }
   span { flex: 1; text-align: left; }
-  .menu {
-    position: fixed;
-    display: flex;
-    flex-direction: column;
-    z-index: 10;
-    width: 146px;
-    padding: 4px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--surface);
-    box-shadow: 0 4px 18px #17291c24, 0 1px 3px #17291c12;
-    color: #292d2b;
-    font-size: 12px;
-  }
+  .menu { display: flex; flex-direction: column; width: 156px; padding: 5px; font-size: 12px; }
   .menu button { width: 100%; padding: 7px 9px; gap: 8px; }
-  .menu button[aria-checked="true"] { color: var(--accent); font-weight: 600; }
-  .menu button:hover, .menu button:focus-visible { background: var(--selection); outline-offset: -2px; }
+  .menu button[aria-checked="true"] { font-weight: 600; }
 </style>

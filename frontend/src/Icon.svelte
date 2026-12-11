@@ -1,7 +1,9 @@
 <script lang="ts">
-  export let name: "edit" | "trash" | "file" | "calendar" | "check" | "chevron" | "books" | "search" | "plus" | "close" | "unread" | "reading" | "read" | "folder" | "grid" | "list";
+  export let name: "open" | "tag" | "edit" | "trash" | "file" | "calendar" | "check" | "chevron" | "books" | "search" | "plus" | "close" | "unread" | "reading" | "read" | "folder" | "grid" | "list";
   export let size = 16;
   const paths = {
+    open: "M14 4h6v6m0-6L10 14m0-9H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5",
+    tag: "M4 4h8l9 9-8 8-9-9zM8 8h.5v.5H8z",
     edit: "m15 5 4 4M4 20l4-1L21 6l-4-4L4 15z",
     trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7",
     file: "M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h4",

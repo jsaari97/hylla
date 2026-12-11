@@ -1,7 +1,7 @@
 # Hylla
 
 Hylla is a desktop application for a personal book library. It keeps books,
-covers, and metadata in one local directory. The primary platform is macOS.
+covers, and metadata in one local directory. The Mac version requires macOS 13 or later.
 
 ## Current features
 
@@ -30,12 +30,15 @@ select its new location or create another library.
 
 ## Development
 
-Built with Go, Svelte, and Wails v3.
+Hylla uses Go 1.27, Wails 3.1.0, Svelte 5, and TypeScript 6.
+Use the same version of the Wails CLI as the Wails module in `go.mod`.
 
 | Task | Command |
 | --- | --- |
 | Run with live reload | `wails3 dev` |
 | Build | `wails3 build` |
+| Check the frontend | `cd frontend && npm run check` |
+| Run frontend tests | `cd frontend && node --test tests/*.mjs` |
 | Run Go tests | `go test ./...` |
 
 See the [project specification](docs/PROJECT_SPECS.md) for design and planned features.
