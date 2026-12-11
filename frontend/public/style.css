@@ -48,7 +48,7 @@ h1, h2, h3, p { margin: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .app-frame { height: 100%; display: flex; flex-direction: column; }
 .library-shell { display: grid; grid-template-columns: 184px minmax(0, 1fr) 240px; flex: 1; min-height: 0; }
-.sidebar { display: flex; flex-direction: column; min-width: 0; padding: 0 10px 12px; background: var(--sidebar); border-right: 1px solid var(--line); }
+.sidebar { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; min-width: 0; padding: 0 10px 12px; background: var(--sidebar); border-right: 1px solid var(--line); }
 .window-drag-area { height: 64px; flex-shrink: 0; --wails-draggable: drag; }
 .section-label { padding: 0 12px; margin: 0 0 8px; font-size: 11px; font-weight: 600; color: var(--muted); }
 .sidebar nav { display: grid; gap: 3px; }
@@ -70,7 +70,7 @@ h1, h2, h3, p { margin: 0; }
 .search-field input:focus-visible { outline: none; }
 .search-field input::placeholder { color: #89918b; }
 .import-button { min-height: 32px; gap: 6px; padding: 6px 12px 6px 8px; font-weight: 600; white-space: nowrap; }
-.collection-toolbar { display: flex; align-items: center; justify-content: space-between; min-height: 45px; padding: 8px 22px; font-size: 11px; color: var(--muted); }
+.collection-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; max-height: 25vh; overflow-y: auto; min-height: 45px; padding: 8px 22px; font-size: 11px; color: var(--muted); }
 .collection-controls { display: flex; align-items: center; gap: 14px; margin-left: auto; }
 .view-switch { display: flex; gap: 1px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: #edf0ed; }
 .view-switch button { width: 27px; min-height: 23px; padding: 3px; border-radius: 4px; color: var(--muted); }
@@ -186,3 +186,6 @@ h1, h2, h3, p { margin: 0; }
   .library-location { padding-inline: 4px; gap: 5px; }
   .setup-actions { flex-direction: column; }
 }
+
+.tag-chip { background: var(--selection); color: #274c37; border-radius: 12px; font-size: 11px; min-height: 23px; padding: 3px 8px; overflow-wrap: anywhere; max-width: 100%; }
+.tag-chip:enabled:hover { background: #cddfd2; }

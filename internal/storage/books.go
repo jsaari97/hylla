@@ -119,7 +119,11 @@ func readBook(ctx context.Context, db *sql.DB, query, value string) (books.Book,
 		}
 		book.Authors = append(book.Authors, books.Author{Name: name})
 	}
-	return book, rows.Err()
+	if err := rows.Err(); err != nil {
+		return books.Book{}, err
+	}
+	book.Tags, err = listTags(ctx, db, book.ID)
+	return book, err
 }
 
 func ListBooks(ctx context.Context, db *sql.DB) ([]books.Book, error) {
@@ -161,7 +165,25 @@ func ListBooks(ctx context.Context, db *sql.DB) ([]books.Book, error) {
 			result[index].Authors = append(result[index].Authors, books.Author{Name: name})
 		}
 	}
-	return result, authors.Err()
+	if err := authors.Err(); err != nil {
+		return nil, err
+	}
+	tags, err := db.QueryContext(ctx, `SELECT book_id, tags.id, name FROM book_tags JOIN tags ON tags.id=tag_id ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer tags.Close()
+	for tags.Next() {
+		var id string
+		var tag books.Tag
+		if err := tags.Scan(&id, &tag.ID, &tag.Name); err != nil {
+			return nil, err
+		}
+		if i, ok := indices[id]; ok {
+			result[i].Tags = append(result[i].Tags, tag)
+		}
+	}
+	return result, tags.Err()
 }
 
 // The SQL guard preserves edits made after metadata was read.

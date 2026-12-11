@@ -6,6 +6,7 @@ export interface Author {
 }
 
 export interface Book {
+    "Tags": Tag[] | null;
     "ID": string;
     "Title": string;
     "Description": string;
@@ -45,3 +46,8 @@ export enum ReadingStatus {
     StatusReading = "reading",
     StatusRead = "read",
 };
+
+export interface Tag {
+    "ID": string;
+    "Name": string;
+}

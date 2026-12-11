@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"uuid"
 
 	"github.com/jsaari97/hylla/internal/storage"
 )
@@ -43,6 +44,18 @@ func Open(ctx context.Context, root string) (*Library, error) {
 		lockFile: lockFile,
 	}
 
+	var version int
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		_ = result.Close()
+		return nil, err
+	}
+	if version == 1 {
+		backup := filepath.Join(absoluteRoot, "backups", "before-tags-"+uuid.New().String()+".sqlite")
+		if _, err := db.ExecContext(ctx, "VACUUM INTO ?", backup); err != nil {
+			_ = result.Close()
+			return nil, fmt.Errorf("back up library before tag migration: %w", err)
+		}
+	}
 	if err := storage.Migrate(ctx, db); err != nil {
 		_ = result.Close()
 		return nil, fmt.Errorf("migrate library database: %w", err)

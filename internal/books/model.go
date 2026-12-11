@@ -26,7 +26,13 @@ type Metadata struct {
 	Authors []Author
 }
 
+type Tag struct {
+	ID   string
+	Name string
+}
+
 type Book struct {
+	Tags        []Tag
 	ID          string
 	Title       string
 	Description string

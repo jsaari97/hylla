@@ -7,7 +7,7 @@ Build **Hylla**, a small, local-first desktop ebook manager as a lightweight alt
 The app should focus on the core workflow:
 
 1. Import EPUB and PDF books into a managed local library.
-2. Browse and search books.
+2. Organize books with tags, browse the library, and search for books.
 3. Track reading status.
 4. Send books to Kobo over USB.
 5. Later, explore local Wi-Fi transfer.
@@ -339,7 +339,7 @@ Support:
 - search by title
 - search by author
 - sort by title, author, or import date
-- filter by format or reading status
+- combine search text, format, reading status, and tag filters
 - selecting a book
 - deleting a book
 
@@ -392,6 +392,39 @@ Users should be able to change status quickly from the library and book detail v
 
 Do not implement page-level reading progress in the MVP.
 
+## Tags
+
+Each library has its own flat list of tags. A book can have zero or more tags.
+Tag changes affect only the library database. Keep the book files and cover grid unchanged.
+
+### Manage tags
+
+- In Book details, show tags below Reading status. Select **Add tag** to search existing tags or create one.
+- Show each tag as a neutral label. Select **×** to remove it from this book only. Save each change immediately.
+- Trim spaces from both ends of a name. Reject empty names. Treat `SQL` and `sql` as the same tag.
+- In the sidebar, put **Tags** below **Formats**. Use **+** to create a tag.
+- Use the tag context menu to rename or delete a tag across the library. Confirm deletion and show how many books it affects.
+- Keep unused tags until the user deletes them. Deleting a tag must preserve all books and their other tags.
+
+### Filter books
+
+Show tags in alphabetical order with checkboxes and book counts for the full library.
+Apply the same filters to the grid and list views. A book must satisfy the search text,
+format, and reading status filters as well as the tag filter.
+
+| Selection | Books to show |
+| --- | --- |
+| No tag selected | All books that satisfy the other filters |
+| One tag | Books with that tag |
+| **Match all** (default) | Books with every selected tag |
+| **Match any** | Books with at least one selected tag |
+| **Untagged** | Books with no tags |
+
+Show the match mode selector when two or more tags are selected.
+Selecting **Untagged** clears all tag checkboxes. Selecting a tag clears **Untagged**.
+Show active tag filters beside the sort controls. Select **×** to remove one filter.
+Use **Clear** in the Tags section to remove all tag filters. Keep the other filters and search text.
+
 ## Book Detail View
 
 Display:
@@ -407,10 +440,12 @@ Display:
 - file size
 - page count where available
 - reading status
+- tags
 
 Actions:
 
 - change reading status
+- add or remove tags
 - edit metadata
 - reveal file in Finder/file manager
 - delete book
@@ -430,12 +465,18 @@ const (
     FormatPDF  BookFormat = "pdf"
 )
 
+type Tag struct {
+    ID   string
+    Name string
+}
+
 type Book struct {
     ID            string
     Title         string
     Authors       []Author
     Format        BookFormat
     ReadingStatus ReadingStatus
+    Tags          []Tag
 
     OriginalFilename string
     FileHash         string
@@ -491,7 +532,23 @@ CREATE INDEX books_status_idx ON books(reading_status);
 CREATE INDEX book_authors_name_idx ON book_authors(name COLLATE NOCASE);
 ```
 
-Use migrations from the beginning.
+Add tags in a separate migration. Existing books start with no tags.
+
+```sql
+CREATE TABLE tags (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE book_tags (
+    book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (book_id, tag_id)
+);
+
+CREATE INDEX book_tags_tag_idx ON book_tags(tag_id, book_id);
+```
 
 Enable SQLite foreign keys on every database connection. Store all timestamps as UTC RFC 3339 values.
 
@@ -617,6 +674,7 @@ Do not implement initially:
 - annotations
 - page/chapter progress
 - advanced collections
+- nested tags, custom tag colours, bulk tagging, and automatic tag assignment
 - custom metadata fields
 - Calibre library import
 - EPUB editing
@@ -653,7 +711,14 @@ Add best-effort EPUB metadata and cover extraction. A metadata error must not st
 
 Add best-effort PDF metadata and page count extraction. Use the first-page PDF cover with a standard cover as a fallback.
 
-Milestones 1 through 3 make the MVP. PDF first-page covers use CoreGraphics on macOS and PDFium WebAssembly on other platforms.
+PDF first-page covers use CoreGraphics on macOS and PDFium WebAssembly on other platforms.
+
+### Milestone 4: Tags and filters
+
+Add tag storage, tag management, and multiple tag selection with **Match all** and **Match any**.
+Verify that tags persist when the library reopens.
+
+Milestones 1 through 4 make the MVP.
 
 Do not start Kobo integration until all MVP milestones are reliable.
 
@@ -693,6 +758,13 @@ Test at least these cases:
 - a second Hylla process that opens the same library
 - file names with Unicode characters and long names
 - an EPUB with too many entries or an entry that exceeds the read limit
+- migration of an existing library with all books initially visible under **Untagged**
+- duplicate tag names with different case or surrounding spaces
+- several tags on one book and a shared tag on several books after a restart
+- removal from one book, library-wide rename, and tag deletion without book loss
+- deletion of a book without loss of tags on other books
+- three books with SQL only, Tech only, and both tags. Selecting both tags returns one book by default and three with **Match any**
+- switching between **Untagged** and named tags, removing one filter, and clearing all tag filters while search, format, and reading status remain active
 
 ## Development Priorities
 

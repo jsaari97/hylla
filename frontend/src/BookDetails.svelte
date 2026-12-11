@@ -1,13 +1,17 @@
 <script lang="ts">
+  import BookTags from "./BookTags.svelte";
+  import type { ChangeTags } from "./tags";
   import BookCover from "./BookCover.svelte";
   import ReadingStatusMenu from "./ReadingStatusMenu.svelte";
   import DeleteBookButton from "./DeleteBookButton.svelte";
   import MetadataEditor from "./MetadataEditor.svelte";
   import Icon from "./Icon.svelte";
-  import type { Book, ReadingStatus } from "../bindings/github.com/jsaari97/hylla/internal/books/models";
+  import type { Book, ReadingStatus, Tag } from "../bindings/github.com/jsaari97/hylla/internal/books/models";
   import { authorNames } from "./libraryView";
 
   export let selectedBook: Book | undefined;
+  export let tags: Tag[];
+  export let changeTags: ChangeTags;
   export let busy: boolean;
   export let onClose: () => void;
   export let onStatusChange: (book: Book, status: ReadingStatus) => Promise<void>;
@@ -57,6 +61,7 @@
               onChange={(status) => onStatusChange(book, status)} />
           </div>
         </div>
+        <BookTags {book} {tags} {busy} {changeTags} />
         <dl>
           <div>
             <dt><Icon name="file" size={14} />File name</dt>

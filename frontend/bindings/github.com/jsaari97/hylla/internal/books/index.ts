@@ -8,5 +8,6 @@ export {
 
 export type {
     Author,
-    Book
+    Book,
+    Tag
 } from "./models.js";

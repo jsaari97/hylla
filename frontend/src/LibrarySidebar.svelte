@@ -31,6 +31,7 @@
       </button>
     {/each}
   </nav>
+  <slot />
   <div class="library-location" title={libraryPath}>
     <Icon name="folder" size={18} />
     <strong>{libraryName}</strong>

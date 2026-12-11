@@ -14,6 +14,8 @@ covers, and metadata in one local directory. The primary platform is macOS.
 - Delete a book and its cover from the library after confirmation.
 - Edit titles and author names in the book detail view.
 - Filter by format or reading status, and sort by title, author, or date added.
+- Add tags in Book details. Use the sidebar to create, rename, or delete tags.
+- Select multiple tags with Match all or Match any, or select Untagged.
 - Switch between a cover grid and a list with small cover thumbnails.
 
 Imports keep the source files unchanged. Missing metadata or covers do not stop

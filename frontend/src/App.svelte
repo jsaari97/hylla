@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import TagSidebar from "./TagSidebar.svelte";
+  import { clearTags, matchesTags, toggleTag, type ChangeTags } from "./tags";
   import BookDetails from "./BookDetails.svelte";
   import Bookshelf from "./Bookshelf.svelte";
   import ImportResults from "./ImportResults.svelte";
@@ -9,11 +11,14 @@
   import { authorNames, statusViews, type BookView } from "./libraryView";
   import { Events, type CancellablePromise } from "@wailsio/runtime";
   import { CreateLibrary, DeleteBook, OpenLibrary, GetLibrary, ImportBooks, ImportFiles, SetReadingStatus, UpdateBookMetadata } from "../bindings/github.com/jsaari97/hylla/libraryservice";
-  import type { Book, ReadingStatus } from "../bindings/github.com/jsaari97/hylla/internal/books/models";
+  import type { Book, ReadingStatus, Tag } from "../bindings/github.com/jsaari97/hylla/internal/books/models";
   import type { FileImportResult } from "../bindings/github.com/jsaari97/hylla/models";
 
   let libraryPath = "";
   let books: Book[] = [];
+  let tags: Tag[] = [];
+  let tagFilter = clearTags();
+  $: activeTags = tags.filter((tag) => tagFilter.ids.includes(tag.ID));
   let warnings: string[] = [];
   let results: FileImportResult[] = [];
   let errorMessage = "";
@@ -29,6 +34,7 @@
 
   $: viewTitle = statusViews.find((view) => view.value === statusFilter)?.label ?? "All books";
   $: visibleBooks = books.filter((book) =>
+    matchesTags(book.Tags, tagFilter) &&
     (statusFilter === "all" || book.ReadingStatus === statusFilter) &&
     (formatFilter === "all" || book.Format === formatFilter) &&
     `${book.Title} ${authorNames(book)} ${book.OriginalFilename}`.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
@@ -47,8 +53,28 @@
     const library = await GetLibrary();
     libraryPath = library.Path;
     books = library.Books ?? [];
+    tags = (library.Tags ?? []).sort((a, b) => a.Name.localeCompare(b.Name));
+    for (const id of tagFilter.ids) {
+      if (!tags.some((tag) => tag.ID === id)) tagFilter = toggleTag(tagFilter, id);
+    }
     warnings = library.Warnings ?? [];
   }
+
+  const changeTags: ChangeTags = async (action) => {
+    if (busy) return false;
+    busy = true;
+    errorMessage = "";
+    try {
+      await action();
+      await refreshLibrary();
+      return true;
+    } catch (error) {
+      errorMessage = message(error);
+      return false;
+    } finally {
+      busy = false;
+    }
+  };
 
   async function changeReadingStatus(book: Book, status: ReadingStatus) {
     if (busy || book.ReadingStatus === status) return;
@@ -145,6 +171,7 @@
   }
 
   function clearFilters() {
+    tagFilter = clearTags();
     search = "";
     statusFilter = "all";
     formatFilter = "all";
@@ -171,14 +198,24 @@
 <div class="app-frame">
   {#if libraryPath}
     <main class="library-shell" aria-busy={busy}>
-      <LibrarySidebar {libraryPath} {books} bind:statusFilter bind:formatFilter />
+      <LibrarySidebar {libraryPath} {books} bind:statusFilter bind:formatFilter>
+        <TagSidebar {tags} {books} {busy} {changeTags} bind:filter={tagFilter} />
+      </LibrarySidebar>
 
       <section class="workspace" aria-label="Book library">
         <LibraryToolbar
           {viewTitle} bind:search bind:sortOrder bind:bookView
-          filteredCount={search || formatFilter !== "all" ? visibleBooks.length : null}
+          filteredCount={activeTags.length || tagFilter.untagged || search || formatFilter !== "all" ? visibleBooks.length : null}
           {busy} {cancelled} {cancelImport} onImport={() => importBooks(ImportBooks)}
-        />
+        >
+          {#each activeTags as tag (tag.ID)}
+            <button class="tag-chip" aria-label={`Remove filter ${tag.Name}`}
+              onclick={() => tagFilter = toggleTag(tagFilter, tag.ID)}>{tag.Name} ×</button>
+          {/each}
+          {#if tagFilter.untagged}
+            <button class="tag-chip" aria-label="Remove Untagged filter" onclick={() => tagFilter = clearTags()}>Untagged ×</button>
+          {/if}
+        </LibraryToolbar>
         <div class="collection-scroll">
           {#if errorMessage}<p class="error notice" role="alert">{errorMessage}</p>{/if}
           {#each warnings as warning, index (index)}<p class="warning notice" role="status">{warning}</p>{/each}
@@ -194,7 +231,7 @@
       </section>
 
       <BookDetails
-        {selectedBook} {busy} onClose={() => selectedID = ""}
+        {selectedBook} {busy} {tags} {changeTags} onClose={() => selectedID = ""}
         onStatusChange={changeReadingStatus} onSave={saveMetadata} onDelete={deleteBook}
       />
     </main>

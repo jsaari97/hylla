@@ -40,6 +40,7 @@
   {#if filteredCount !== null}
     <span>{filteredCount} {filteredCount === 1 ? "book" : "books"}</span>
   {/if}
+  <slot />
   <div class="collection-controls">
     <div class="sort-field">
       <span>Sort by</span>

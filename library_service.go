@@ -61,6 +61,7 @@ func (service *LibraryService) useLibrary(selected *library.Library) {
 }
 
 type LibraryView struct {
+	Tags     []books.Tag
 	Path     string
 	Books    []books.Book
 	Warnings []string
@@ -160,8 +161,12 @@ func (service *LibraryService) GetLibrary(ctx context.Context) (LibraryView, err
 	if err != nil {
 		return LibraryView{}, err
 	}
+	tags, err := service.current.Tags(ctx)
+	if err != nil {
+		return LibraryView{}, err
+	}
 	warnings := append([]string{}, service.current.Warnings...)
-	return LibraryView{Path: service.current.Root, Books: stored, Warnings: warnings}, nil
+	return LibraryView{Path: service.current.Root, Books: stored, Tags: tags, Warnings: warnings}, nil
 }
 
 func (service *LibraryService) UpdateBookMetadata(ctx context.Context, id, title string, authors []string) (books.Book, error) {
@@ -243,4 +248,40 @@ func (service *LibraryService) DeleteBook(ctx context.Context, id string) error 
 		return fmt.Errorf("open a library first")
 	}
 	return service.current.DeleteBook(ctx, id)
+}
+
+func (service *LibraryService) CreateTag(ctx context.Context, name, bookID string) error {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	if service.current == nil {
+		return fmt.Errorf("open a library first")
+	}
+	return service.current.CreateTag(ctx, name, bookID)
+}
+
+func (service *LibraryService) RenameTag(ctx context.Context, id, name string) error {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	if service.current == nil {
+		return fmt.Errorf("open a library first")
+	}
+	return service.current.RenameTag(ctx, id, name)
+}
+
+func (service *LibraryService) DeleteTag(ctx context.Context, id string) error {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	if service.current == nil {
+		return fmt.Errorf("open a library first")
+	}
+	return service.current.DeleteTag(ctx, id)
+}
+
+func (service *LibraryService) SetBookTag(ctx context.Context, bookID, tagID string, assigned bool) error {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	if service.current == nil {
+		return fmt.Errorf("open a library first")
+	}
+	return service.current.SetBookTag(ctx, bookID, tagID, assigned)
 }

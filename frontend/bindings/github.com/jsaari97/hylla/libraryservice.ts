@@ -17,8 +17,16 @@ export function CreateLibrary(): $CancellablePromise<string> {
     return $Call.ByID(1201938221);
 }
 
+export function CreateTag(name: string, bookID: string): $CancellablePromise<void> {
+    return $Call.ByID(2050467442, name, bookID);
+}
+
 export function DeleteBook(id: string): $CancellablePromise<void> {
     return $Call.ByID(925240796, id);
+}
+
+export function DeleteTag(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2175204191, id);
 }
 
 export function GetCover(id: string): $CancellablePromise<string> {
@@ -39,6 +47,14 @@ export function ImportFiles(paths: string[] | null): $CancellablePromise<$models
 
 export function OpenLibrary(): $CancellablePromise<string> {
     return $Call.ByID(2423459937);
+}
+
+export function RenameTag(id: string, name: string): $CancellablePromise<void> {
+    return $Call.ByID(1377392408, id, name);
+}
+
+export function SetBookTag(bookID: string, tagID: string, assigned: boolean): $CancellablePromise<void> {
+    return $Call.ByID(946019337, bookID, tagID, assigned);
 }
 
 export function SetReadingStatus(id: string, status: books$0.ReadingStatus): $CancellablePromise<books$0.Book> {

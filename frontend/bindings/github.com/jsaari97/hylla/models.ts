@@ -14,6 +14,7 @@ export interface FileImportResult {
 }
 
 export interface LibraryView {
+    "Tags": books$0.Tag[] | null;
     "Path": string;
     "Books": books$0.Book[] | null;
     "Warnings": string[] | null;
