@@ -11,15 +11,18 @@ import (
 	"github.com/jsaari97/hylla/internal/storage"
 )
 
-// recoverImports runs with the library lock held, before user operations.
+// recoverLibrary runs with the library lock held, before user operations.
 // Files moved before an interrupted database commit are kept for recovery.
-func (library *Library) recoverImports(ctx context.Context) error {
+func (library *Library) recoverLibrary(ctx context.Context) error {
 	root, err := library.openManagedRoot()
 	if err != nil {
 		return err
 	}
 	defer root.Close()
 
+	if err := library.recoverDeletions(ctx, root); err != nil {
+		return fmt.Errorf("recover book deletions: %w", err)
+	}
 	entries, err := regularEntries(root, "tmp/imports")
 	if err != nil {
 		return err

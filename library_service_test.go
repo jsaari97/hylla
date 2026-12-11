@@ -55,3 +55,10 @@ func TestImportFilesReportsEachFailure(t *testing.T) {
 		t.Fatalf("library view: %+v, %v", view, err)
 	}
 }
+
+func TestDeleteBookRequiresLibrary(t *testing.T) {
+	service := &LibraryService{}
+	if err := service.DeleteBook(t.Context(), "book"); err == nil {
+		t.Fatal("deletion without library succeeded")
+	}
+}

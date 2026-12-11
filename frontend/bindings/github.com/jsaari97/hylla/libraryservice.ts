@@ -17,6 +17,10 @@ export function CreateLibrary(): $CancellablePromise<string> {
     return $Call.ByID(1201938221);
 }
 
+export function DeleteBook(id: string): $CancellablePromise<void> {
+    return $Call.ByID(925240796, id);
+}
+
 export function GetCover(id: string): $CancellablePromise<string> {
     return $Call.ByID(131482377, id);
 }

@@ -2,10 +2,11 @@
   import { onMount } from "svelte";
   import BookCover from "./BookCover.svelte";
   import ReadingStatusSelect from "./ReadingStatusSelect.svelte";
+  import DeleteBookButton from "./DeleteBookButton.svelte";
   import MetadataEditor from "./MetadataEditor.svelte";
   import Icon from "./Icon.svelte";
   import { Events, type CancellablePromise } from "@wailsio/runtime";
-  import { CreateLibrary, OpenLibrary, GetLibrary, ImportBooks, ImportFiles, SetReadingStatus, UpdateBookMetadata } from "../bindings/github.com/jsaari97/hylla/libraryservice";
+  import { CreateLibrary, DeleteBook, OpenLibrary, GetLibrary, ImportBooks, ImportFiles, SetReadingStatus, UpdateBookMetadata } from "../bindings/github.com/jsaari97/hylla/libraryservice";
   import type { Book, ReadingStatus } from "../bindings/github.com/jsaari97/hylla/internal/books/models";
   import type { FileImportResult } from "../bindings/github.com/jsaari97/hylla/models";
 
@@ -69,6 +70,23 @@
     try {
       const updated = await SetReadingStatus(book.ID, status);
       books = books.map((stored) => stored.ID === updated.ID ? updated : stored);
+    } catch (error) {
+      errorMessage = message(error);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function deleteBook(id: string) {
+    if (busy) return;
+    busy = true;
+    errorMessage = "";
+    try {
+      await DeleteBook(id);
+      if (selectedID === id) selectedID = "";
+      books = books.filter((book) => book.ID !== id);
+      results = results.filter((result) => result.BookID !== id);
+      await refreshLibrary();
     } catch (error) {
       errorMessage = message(error);
     } finally {
@@ -324,6 +342,9 @@
               <dt>File name</dt><dd>{selectedBook.OriginalFilename}</dd>
               <dt>Date added</dt><dd>{new Date(selectedBook.CreatedAt).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</dd>
             </dl>
+            {#key selectedBook.ID}
+              <DeleteBookButton book={selectedBook} {busy} onDelete={deleteBook} />
+            {/key}
           </div>
         {:else}
           <div class="inspector-empty">

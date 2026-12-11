@@ -47,9 +47,9 @@ func Open(ctx context.Context, root string) (*Library, error) {
 		_ = result.Close()
 		return nil, fmt.Errorf("migrate library database: %w", err)
 	}
-	if err := result.recoverImports(ctx); err != nil {
+	if err := result.recoverLibrary(ctx); err != nil {
 		_ = result.Close()
-		return nil, fmt.Errorf("recover library imports: %w", err)
+		return nil, fmt.Errorf("recover library: %w", err)
 	}
 
 	return result, nil

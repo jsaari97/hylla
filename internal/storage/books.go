@@ -222,3 +222,28 @@ func scanBook(row interface{ Scan(...any) error }) (books.Book, error) {
 	book.Authors = []books.Author{}
 	return book, nil
 }
+
+func DeleteBook(ctx context.Context, db *sql.DB, id string) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// SQLite connections may have foreign key enforcement disabled.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM book_authors WHERE book_id = ?", id); err != nil {
+		return fmt.Errorf("delete book authors: %w", err)
+	}
+	result, err := tx.ExecContext(ctx, "DELETE FROM books WHERE id = ?", id)
+	if err != nil {
+		return fmt.Errorf("delete book: %w", err)
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return fmt.Errorf("book not deleted: %w", sql.ErrNoRows)
+	}
+	return tx.Commit()
+}

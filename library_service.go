@@ -235,3 +235,12 @@ func chooseDirectory(title string) (string, error) {
 		SetTitle(title).
 		PromptForSingleSelection()
 }
+
+func (service *LibraryService) DeleteBook(ctx context.Context, id string) error {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	if service.current == nil {
+		return fmt.Errorf("open a library first")
+	}
+	return service.current.DeleteBook(ctx, id)
+}
