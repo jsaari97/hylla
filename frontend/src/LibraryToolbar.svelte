@@ -25,7 +25,15 @@
   <label class="search-field">
     <Icon name="search" size={15} />
     <span class="sr-only">Search books</span>
-    <input type="search" bind:value={search} placeholder="Search books" />
+    <input
+      type="search"
+      bind:value={search}
+      placeholder="Search books"
+      autocomplete="off"
+      autocorrect="off"
+      autocapitalize="off"
+      spellcheck="false"
+    />
   </label>
   {#if cancelImport}
     <button type="button" class="secondary" disabled={cancelled} onclick={cancelImport}>
