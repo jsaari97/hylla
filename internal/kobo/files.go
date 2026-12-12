@@ -42,22 +42,28 @@ func openDevice(path string) (*device, error) {
 	if err != nil || !db.Mode().IsRegular() {
 		return nil, nil
 	}
-	version, err := meta.Lstat("version")
+	data, err := readVersion(meta)
 	if err != nil {
 		return nil, err
 	}
-	if !version.Mode().IsRegular() || version.Size() > 4096 || version.Size() == 0 {
-		return nil, errors.New("invalid Kobo version file")
-	}
-	data, err := meta.ReadFile("version")
-	if err != nil {
-		return nil, err
-	}
-	// Keep the serial number out of the webview.
-	key := fmt.Sprintf("%x", sha256.Sum256(data))
+	key := deviceKey(data)
 	found = true
 	return &device{root: root, status: Status{Name: modelName(data, filepath.Base(path)), Key: key}}, nil
 }
+
+func readVersion(meta *os.Root) ([]byte, error) {
+	info, err := meta.Lstat("version")
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > 4096 || info.Size() == 0 {
+		return nil, errors.New("invalid Kobo version file")
+	}
+	return meta.ReadFile("version")
+}
+
+// Keep the serial number out of the webview.
+func deviceKey(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
 
 func (d *device) booksDir(create bool) (*os.Root, error) {
 	return managed.Open(d.root, create)

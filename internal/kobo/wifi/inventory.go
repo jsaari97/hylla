@@ -20,6 +20,13 @@ import (
 	"github.com/jsaari97/hylla/internal/kobo/managed"
 )
 
+var (
+	ErrPairing   = errors.New("invalid pairing")
+	ErrAccess    = errors.New("pairing rejected")
+	ErrScan      = errors.New("cannot scan the Hylla folder")
+	ErrInventory = errors.New("inventory was not accepted")
+)
+
 type Pairing struct {
 	Address     netip.AddrPort `json:"address"`
 	Certificate []byte         `json:"certificate"`
@@ -59,7 +66,7 @@ func Scan(ctx context.Context, mount string) (Inventory, error) {
 func (p Pairing) request(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {
 	cert, err := x509.ParseCertificate(p.Certificate)
 	if err != nil || !p.Address.IsValid() || p.Key == "" {
-		return nil, errors.New("invalid pairing")
+		return nil, ErrPairing
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(cert)
@@ -76,7 +83,15 @@ func (p Pairing) request(ctx context.Context, method, path string, body io.Reade
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	return client.Do(req)
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		resp.Body.Close()
+		return nil, ErrAccess
+	}
+	return resp, nil
 }
 
 func (p Pairing) Report(ctx context.Context, mount string) error {
@@ -86,7 +101,7 @@ func (p Pairing) Report(ctx context.Context, mount string) error {
 func (p Pairing) report(ctx context.Context, mount, result, receipt string) error {
 	inventory, err := Scan(ctx, mount)
 	if err != nil {
-		return err
+		return errors.Join(ErrScan, err)
 	}
 	inventory.Result = result
 	inventory.Receipt = receipt
@@ -100,7 +115,7 @@ func (p Pairing) report(ctx context.Context, mount, result, receipt string) erro
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNoContent {
-		return errors.New("inventory was not accepted")
+		return ErrInventory
 	}
 	return nil
 }

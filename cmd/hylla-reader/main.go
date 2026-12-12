@@ -3,11 +3,14 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
-	"log"
+	"net"
 	"os"
+	"syscall"
 	"time"
 
 	"github.com/jsaari97/hylla/internal/kobo/wifi"
@@ -19,31 +22,60 @@ func main() {
 	receive := flag.Bool("receive-sample", false, "accept the phase 2.1 test book")
 	syncSample := flag.Bool("sync-sample", false, "accept an explicit send or removal of the phase 2.1 test book")
 	flag.Parse()
-	data, err := os.ReadFile(*path)
+	result, err := run(*path, *mount, *receive, *syncSample)
 	if err != nil {
-		log.Fatal(err)
+		fmt.Fprintln(os.Stderr, message(err))
+		os.Exit(1)
+	}
+	fmt.Println(result)
+}
+
+func run(path, mount string, receive, syncSample bool) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", wifi.ErrPairing
 	}
 	var p wifi.Pairing
 	if json.Unmarshal(data, &p) != nil {
-		log.Fatal("invalid pairing file")
+		return "", wifi.ErrPairing
 	}
 	// Leave time for NickelMenu to display the result before its 9-second timeout.
 	ctx, cancel := context.WithTimeout(context.Background(), 7*time.Second)
 	defer cancel()
-	if *receive || *syncSample {
-		run := p.ReceiveSample
-		if *syncSample {
-			run = p.SyncSample
-		}
-		result, err := run(ctx, *mount)
-		if err != nil {
-			log.Fatal(err)
-		}
-		fmt.Println(result)
-		return
+	if syncSample {
+		return p.SyncSample(ctx, mount)
 	}
-	if err := p.Report(ctx, *mount); err != nil {
-		log.Fatal(err)
+	if receive {
+		return p.ReceiveSample(ctx, mount)
 	}
-	fmt.Println("Inventory accepted.")
+	if err := p.Report(ctx, mount); err != nil {
+		return "", err
+	}
+	return "Inventory accepted.", nil
+}
+
+// Keep paths, keys, network addresses and untrusted text out of menu messages.
+func message(err error) string {
+	var cert *tls.CertificateVerificationError
+	var network net.Error
+	switch {
+	case errors.Is(err, wifi.ErrPairing):
+		return "Pairing data is missing or invalid. Pair the Kobo again by USB."
+	case errors.Is(err, wifi.ErrAccess):
+		return "Hylla refused access. Pair the Kobo again by USB."
+	case errors.Is(err, wifi.ErrScan):
+		return "Cannot read the Hylla folder. Check the folder and its marker by USB."
+	case errors.As(err, &cert):
+		return "Cannot verify the Mac certificate. Check the Kobo clock and USB pairing."
+	case errors.Is(err, syscall.ENETUNREACH), errors.Is(err, syscall.ENETDOWN), errors.Is(err, syscall.EHOSTUNREACH):
+		return "No connection to Hylla. Check Wi-Fi on the Kobo and the Mac."
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "Connection refused. Start the Hylla server on the Mac."
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &network) && network.Timeout():
+		return "Hylla did not respond. Check Wi-Fi and the Mac server."
+	case errors.Is(err, wifi.ErrInventory):
+		return "Hylla rejected the inventory. Check the server log."
+	default:
+		return "Sync failed. Check the Mac server and the Kobo connection."
+	}
 }

@@ -12,26 +12,64 @@ when the proxy stopped. Removing a local download did not produce an
 identifiable file removal report. A separate reader action can avoid both
 dependencies for files in the Hylla folder.
 
+## Next session
+
+**Continue phase 2.2. Add USB setup for a Kobo without NickelMenu.**
+Start with [the setup command](../cmd/kobo-setup/main.go) and
+[the USB checks](../internal/kobo/setup.go). The current installer
+requires an existing NickelMenu installation.
+
+### State after the last test
+
+- The Libra H2O runs firmware 4.38.23852. NickelMenu v0.6.0 and the
+  earlier test helpers and menu entries remain installed. Keep them.
+- We removed the phase 2.2 Hylla component and revoked its Mac pairing.
+  The test server is stopped. The original USB book, Kobo Store and
+  normal sync still work. No reader action is pending.
+- Use temporary reader folders for the missing NickelMenu case. Do not
+  remove NickelMenu from this reader to simulate a first installation.
+  To repeat the paired inventory test, follow the
+  [existing NickelMenu procedure](#first-installation-with-an-existing-nickelmenu)
+  and create a new pairing.
+
+### Remaining USB setup work
+
+1. Distinguish an absent NickelMenu installation from an unknown or
+   incomplete one. Keep the existing installation path for compatible
+   readers. A matching document alone cannot confirm that the menu works.
+2. Explain the third-party modification and get approval before installation.
+   Verify the package against a trusted release digest. Back up affected
+   files. Check again for pending updates immediately before writing.
+   Never replace an existing update package.
+3. Stage the verified package over USB. Stop after this step. After
+   ejection and restart, confirm normal startup, NickelMenu and Store
+   access before installing the Hylla program and pairing the reader.
+4. Test a bad digest, an existing update, interrupted writes, and a
+   second setup attempt. Check that refusal or failure preserves existing
+   files. Run `go test ./...` on the Mac and build the ARMv7 reader.
+   Repeat the first installation test on suitable hardware with approval.
+
+### Remaining phases
+
+- **2.3 Sync management.** Persist requests, ownership, inventory and
+  results per library and reader in SQLite. Add cancellation and retry
+  handling. Connect the paired server to the open library. The paired
+  command currently reports inventory only. The sample server keeps
+  transfer and removal requests in memory.
+- **2.4 Reliability.** Support transfers beyond the menu timeout. Test
+  interrupted transfers, lost replies, low storage, sleep, unavailable
+  computers and concurrent USB access.
+- **2.5 Hardware validation.** Repeat the [hardware checklist](#hardware-test-and-recovery-checklist)
+  with the production build. Check the exact error messages for Wi-Fi
+  loss and revoked access. The automated test verified key rejection.
+- **Phase 3.** Add desktop controls for setup, sync, disabling Wi-Fi,
+  revocation and removal. See the [project specification](PROJECT_SPECS.md#wi-fi-support).
+
 ## Phase 2.1 — inventory and sample transfer
 
-The earlier hardware tests passed with temporary programs. The new
-reader command and HTTPS test server can exchange a list of book IDs.
-The read-only inventory and sample transfer passed the hardware tests.
-Sample removal passed the local and hardware tests.
-The [phase 2 specification](PROJECT_SPECS.md#phase-2--reader-component-and-sync-management)
-defines the requirements. Use this implementation order.
-
-1. **2.1 Reader component.** Start with a read-only Go command and a local
-   HTTPS test server. Return the managed book IDs from a test folder and
-   compare them with USB inspection. Then add verified transfer and removal.
-2. **2.2 USB setup.** Add installation, updates, pairing, revocation and
-   removal. Preserve existing NickelMenu settings and USB books.
-3. **2.3 Sync management.** Persist requests, ownership, inventory and
-   results per library and reader in SQLite. Test cancellation and retries.
-4. **2.4 Reliability.** Test interrupted transfers, lost replies, insufficient
-   space, sleep, unavailable computers and concurrent USB access.
-5. **2.5 Hardware validation.** Repeat the [hardware checklist](#hardware-test-and-recovery-checklist)
-   with the production build. Desktop controls follow in phase 3.
+The inventory, verified sample transfer, repeat sync, manual removal
+and remote removal tests passed on the Libra H2O. These tests use a
+generated book with a fixed ID.
 
 ### Local inventory test
 
@@ -151,19 +189,199 @@ displayed **Inventory accepted.** This test checked IDs only.
 
 The inventory-only server is stopped. The reader still has `.adds/hylla-21/reader`,
 `.adds/hylla-21/pairing.json` and `.adds/nm/hylla-inventory-21`.
-The next server session requires a new pairing file.
+Each temporary inventory server session requires a new pairing file.
 NickelMenu and both earlier test helpers remain installed.
 The [hardware log](#hardware-test-log) identifies their files. Check the
 reader before replacing any files. Keep the original Store settings.
 
-The temporary Go clients and Python receiver are outside Git and can expire
+The phase 1 Go clients and Python receiver are outside Git and can expire
 with local temporary storage. The test used a fixed address, temporary
 credentials and a single sample ID. Generate new test credentials. Keep
 private keys, pairing data, device backups and device-specific builds out
 of Git. The earlier `cmd/kobo-probe` experiment implements the discontinued
 Store proxy. Phase 2 must work from a clean checkout without that directory.
 
-## Evidence
+## Phase 2.2 — USB setup and pairing
+
+NickelMenu is a third-party modification to the Kobo interface. Check
+that the reader starts normally and NickelMenu opens before installation.
+Connect one Kobo to the Mac with USB. Run the following command.
+
+```sh
+go run ./cmd/kobo-setup
+```
+
+The command does not change the reader. It checks the model and firmware,
+the Hylla book folder if present, and the proposed installation paths
+`.adds/hylla` and `.adds/nm/hylla`. It reports a possible update if it
+finds `KoboRoot.tgz`, `upgrade` or `manifest.md5sum` in `.kobo`.
+It also checks for a pending NickelMenu uninstall. A matching document
+in `.adds/nm/doc` cannot establish the installed binary version.
+
+To save a private backup of the menu files on the Mac, run this command.
+
+```sh
+go run ./cmd/kobo-setup -backup-menu
+```
+
+The command creates a new folder under
+`~/Library/Application Support/Hylla/Kobo backups`. It verifies each copy.
+It rejects links, subdirectories and backups larger than 32 MiB.
+It excludes the Kobo account configuration, database and Hylla pairing
+folders. Keep menu backups private because menu commands can contain
+sensitive information.
+
+**The USB checks and backup passed on the Libra H2O with firmware
+4.38.23852.** The NickelMenu document matched the tested copy.
+No update files or installation path conflicts were present. All 11 files
+in the menu folder matched the backup. The test left the reader unchanged.
+
+### First installation with an existing NickelMenu
+
+Confirm normal startup and open NickelMenu on the reader. Connect it
+over USB. Use the trusted ARMv7 build from the local inventory procedure.
+Check its SHA-256 digest. Set `reader` to the build path and `digest` to
+the expected digest. Replace the example address with the private Wi-Fi
+IPv4 address of the Mac. Keep the same address for this pairing.
+
+```sh
+go run ./cmd/kobo-setup -install "$reader" -sha256 "$digest" -address 192.168.1.20:8787 -menu-confirmed
+```
+
+The installer verifies the build and creates a new menu backup. It
+adds `.adds/hylla/reader`, `.adds/hylla/pairing.json` and `.adds/nm/hylla`.
+It creates the marked book folder if absent. Existing installation paths
+stop a first installation. The setup command also reports this condition
+after a successful installation.
+
+Save the printed pairing ID. The Mac stores the certificate, private key
+and a digest of the reader key in the Hylla application support folder.
+The reader receives the server address, certificate and its own key.
+The certificate expires after one year. Keep pairing files private.
+
+Start the inventory test server with the pairing ID.
+
+```sh
+go run ./cmd/inventory-server -paired "$id"
+```
+
+Eject the Kobo and disconnect USB. Open the Wi-Fi settings on the Kobo.
+Make sure Wi-Fi is on and the Kobo is connected to the same network as
+the Mac. Select **Sync with Hylla**. Expect **Inventory accepted.** The paired test
+server accepts inventory only. No book refresh is necessary. Stop the
+server with Ctrl-C. The same pairing works after a server restart.
+
+If an older menu shows **process exited with status 1**, check the Wi-Fi
+connection and the Mac server first. This message does not identify the
+cause. The current menu action does not turn on Wi-Fi.
+
+To revoke access without USB, run `go run ./cmd/kobo-setup -revoke "$id"`.
+This deletes the desktop record. The server checks authorization on each
+request. Revocation leaves the reader files in place.
+
+The installer passed the USB test on the Libra H2O. The Mac verified the
+installed program, the original menu files and the original book. A local
+inventory request with the installed pairing succeeded. With Wi-Fi off,
+the Kobo reported exit status 1. After the user enabled Wi-Fi, the paired
+reader sent the same single book ID as the USB record. The test passed
+without a new pairing.
+
+**The server restart test passed.** The Mac loaded the saved pairing.
+With USB disconnected, the Kobo displayed **Inventory accepted**.
+The server received the same book ID as before the restart.
+
+**Revocation test.** We revoked the pairing on the Mac while the server
+was running. The Kobo displayed exit status 1. The server accepted no
+new inventory. The log did not record rejected requests, so it cannot
+confirm the cause of the reader error. The automated test confirmed
+that the running server rejected the revoked key. We stopped the server.
+
+### USB updates and pairing restoration
+
+Connect one Kobo with USB. Stop the paired server before you restore a
+pairing. Use the same build and address checks as for first installation.
+To update the reader program and Hylla menu while keeping the pairing, run
+
+```sh
+go run ./cmd/kobo-setup -update "$reader" -sha256 "$digest"
+```
+
+To restore a revoked pairing without changing the program, run
+
+```sh
+go run ./cmd/kobo-setup -restore -address 192.168.1.20:8787
+```
+
+Replace the example address with the Mac address. You can combine
+both commands by adding `-restore -address 192.168.1.20:8787` to the
+update command. Restoration creates a new key, certificate and pairing
+ID. Use the new ID with `inventory-server -paired`. The old key stays
+revoked. If the Mac still has an active pairing for the reader, revoke
+that pairing before restoration.
+
+Setup checks the installed program and menu, backs up the menu files,
+and verifies each replacement. A modified Hylla menu stops the update.
+If a later replacement fails, setup attempts to restore the previous
+files. Keep USB connected until setup finishes. The rollback copies
+are in memory and cannot recover from a power loss.
+
+The new menu displays the reader's error message. A network error
+does not establish that Wi-Fi is off. Check the Wi-Fi connection and
+the server first. If Hylla refuses access, check the pairing. For a
+certificate error, also check the clock on the reader.
+
+**USB update and pairing restoration passed on the Libra H2O.** The
+installed program matched the new build. The original book and other
+menu files were unchanged. The Mac reported a refused connection with
+the server stopped and sent the inventory after server startup. The
+updated Kobo then sent the same single book ID over Wi-Fi with the
+new pairing. The user reported success. The server log cannot confirm
+which message the Kobo displayed with Wi-Fi off.
+Setup for a reader without NickelMenu is the [next task](#next-session).
+
+### USB removal of the Hylla component
+
+Connect one Kobo to the Mac. Preview the files and pairing before removal.
+
+```sh
+go run ./cmd/kobo-setup -uninstall -dry-run
+```
+
+The preview makes no changes. To remove the component, run
+
+```sh
+go run ./cmd/kobo-setup -uninstall
+```
+
+Keep USB connected until the command finishes. Setup verifies the program
+build information, menu text and pairing data. It backs up the menu files.
+It removes the following files and their recognized macOS metadata.
+
+- `.adds/nm/hylla`
+- `.adds/hylla/reader`
+- `.adds/hylla/pairing.json`
+
+Setup revokes the matching pairing on this Mac. If no match exists, it
+reports this condition. It cannot revoke access on another computer.
+Setup keeps the program folder if it contains other files. It leaves
+books, NickelMenu, unrelated menu entries and earlier test helpers in place.
+If the installation is incomplete or a file is unrecognized, setup stops.
+If removal or revocation fails, setup attempts to restore the files from
+memory. A USB disconnection or power loss can prevent recovery.
+
+The automated tests used a temporary reader folder and the ARMv7 build.
+**The USB removal checks passed on the Libra H2O.** The program, pairing
+file, menu file and their macOS metadata were absent after removal.
+The Mac pairing was revoked. The original book passed its SHA-256 check.
+All other menu files matched the backup. A second preview found no
+installed component.
+
+**The reader checks passed after USB removal.** The user confirmed that
+**Sync with Hylla** and **Refresh books** were absent. NickelMenu and
+the earlier **Hylla - Refresh books** test entry remained available.
+The original USB book opened. The Kobo Store and normal Kobo sync worked.
+
+## Phase 1 evidence
 
 - The connected Libra H2O reported firmware 4.38.23852. The original Store
   address and the Hylla folder marker were present. There was no

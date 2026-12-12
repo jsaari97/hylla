@@ -3,11 +3,9 @@ package main
 
 import (
 	"bufio"
-	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/subtle"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -21,6 +19,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/jsaari97/hylla/internal/kobo/pairing"
 	"github.com/jsaari97/hylla/internal/kobo/wifi"
 )
 
@@ -29,6 +28,12 @@ func receiver(key string, sample []byte, report func(wifi.Inventory)) http.Handl
 }
 
 func (s *session) handler(key string, sample []byte, report func(wifi.Inventory)) http.Handler {
+	return s.routes(func(header string) bool {
+		return subtle.ConstantTimeCompare([]byte(header), []byte("Bearer "+key)) == 1
+	}, sample, report)
+}
+
+func (s *session) routes(authorize func(string) bool, sample []byte, report func(wifi.Inventory)) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/removal", func(w http.ResponseWriter, r *http.Request) {
 		cmd := s.claim()
@@ -78,7 +83,8 @@ func (s *session) handler(key string, sample []byte, report func(wifi.Inventory)
 		w.WriteHeader(http.StatusNoContent)
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+key)) != 1 {
+		if !authorize(r.Header.Get("Authorization")) {
+			log.Print("Rejected request. Reader key is invalid or revoked.")
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
@@ -104,19 +110,7 @@ func serve(address, path string, send bool) error {
 	if addr.IP.IsUnspecified() {
 		return errors.New("select a specific local IP address")
 	}
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		return err
-	}
-	now := time.Now()
-	template := &x509.Certificate{
-		IPAddresses: []net.IP{addr.IP},
-		NotBefore:   now.Add(-time.Hour),
-		NotAfter:    now.Add(24 * time.Hour),
-		KeyUsage:    x509.KeyUsageDigitalSignature,
-		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-	}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, pub, priv)
+	der, priv, err := pairing.NewCertificate(addr.IP, time.Now().Add(24*time.Hour))
 	if err != nil {
 		return err
 	}
@@ -146,13 +140,36 @@ func serve(address, path string, send bool) error {
 			}
 		}()
 	}
+	return listen(listener, tls.Certificate{Certificate: [][]byte{der}, PrivateKey: priv}, session.handler(p.Key, sample, logInventory))
+}
+
+func logInventory(inv wifi.Inventory) { log.Printf("Managed IDs (%d) %v", len(inv.IDs), inv.IDs) }
+
+func servePaired(id string) error {
+	store, err := pairing.Local()
+	if err != nil {
+		return err
+	}
+	server, err := store.Load(id)
+	if err != nil {
+		return err
+	}
+	listener, err := net.Listen("tcp", server.Address.String())
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	return listen(listener, server.Certificate, newSession(nil).routes(server.Authorize, nil, logInventory))
+}
+
+func listen(listener net.Listener, cert tls.Certificate, handler http.Handler) error {
 	server := http.Server{
-		Handler:      session.handler(p.Key, sample, func(inv wifi.Inventory) { log.Printf("Managed IDs (%d) %v", len(inv.IDs), inv.IDs) }),
-		TLSConfig:    &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: priv}}},
+		Handler:      handler,
+		TLSConfig:    &tls.Config{Certificates: []tls.Certificate{cert}},
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 30 * time.Second,
 	}
-	log.Printf("Listening on %s", addr)
+	log.Printf("Listening on %s", listener.Addr())
 	return server.ServeTLS(listener, "", "")
 }
 
@@ -160,7 +177,17 @@ func main() {
 	address := flag.String("listen", "127.0.0.1:0", "local IP and port")
 	path := flag.String("pairing", "", "new test pairing file outside the repository")
 	send := flag.Bool("send-sample", false, "offer Hylla Transfer 2.1 once")
+	paired := flag.String("paired", "", "use an existing USB pairing ID for inventory")
 	flag.Parse()
+	if *paired != "" {
+		if flag.NFlag() != 1 {
+			log.Fatal("use -paired alone")
+		}
+		if err := servePaired(*paired); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if *path == "" {
 		log.Fatal("specify -pairing")
 	}
