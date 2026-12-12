@@ -601,8 +601,8 @@ Do not create packages for future features. Add `internal/kobo` when Kobo work s
 
 ## Kobo USB Support
 
-The first implementation supports one mounted reader on macOS. Tests with a
-physical reader are still necessary.
+Hylla supports one mounted reader on macOS. USB testing passed on a physical
+Kobo Libra H2O.
 
 Initial functionality:
 
@@ -637,8 +637,9 @@ The user should not need a separate complicated device mode.
 
 ## Wi-Fi Support
 
-Wi-Fi sync is optional and outside the MVP. Implement USB transfer first.
-Keep USB transfer available without Wi-Fi setup.
+Wi-Fi sync is optional and outside the MVP. The next step is a Wi-Fi
+compatibility test on the Kobo Libra H2O. Keep USB transfer available
+without Wi-Fi setup.
 
 The preferred approach is to implement the necessary parts of the Kobo Sync API
 in the desktop app's Go backend. The standard Kobo software requests books
