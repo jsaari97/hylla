@@ -164,8 +164,47 @@ func TestPDFImportMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if imported.Book.PageCount == nil || *imported.Book.PageCount != 1 {
+		t.Fatal("missing PDF page count on import")
+	}
 	if imported.Book.Title != "SQL Antipatterns, Volume 1" || len(imported.Book.Authors) != 1 || imported.Book.Authors[0].Name != "Bill Karwin" {
 		t.Fatalf("PDF metadata not used: %+v", imported.Book)
+	}
+}
+
+func TestFillMissingPDFPageCount(t *testing.T) {
+	ctx := context.Background()
+	library := newImportLibrary(t)
+	imported, err := library.Import(ctx, sourceFile(t, "original.pdf", testPDFMetadata(`<< /Title (Original) /Author (Writer) >>`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited, err := library.UpdateBookMetadata(ctx, imported.Book.ID, "Edited", []string{"New author"})
+	if err != nil || edited.PageCount == nil || *edited.PageCount != 1 {
+		t.Fatalf("page count after edit: %+v, %v", edited, err)
+	}
+	// Simulate a PDF imported before page counts were stored.
+	if _, err := library.DB.Exec("UPDATE books SET page_count = NULL WHERE id = ?", edited.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := library.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(ctx, library.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	list, err := reopened.Books(ctx)
+	if err != nil || len(list) != 1 || list[0].PageCount == nil || *list[0].PageCount != 1 {
+		t.Fatalf("page count after reopening: %+v, %v", list, err)
+	}
+	stored, err := storage.BookByID(ctx, reopened.DB, edited.ID)
+	if err != nil || stored.PageCount == nil || *stored.PageCount != 1 {
+		t.Fatalf("page count not saved: %+v, %v", stored, err)
+	}
+	if stored.Title != edited.Title || len(stored.Authors) != 1 || stored.Authors[0].Name != "New author" || !stored.UpdatedAt.Equal(edited.UpdatedAt) {
+		t.Fatalf("page count changed edited metadata: %+v", stored)
 	}
 }
 

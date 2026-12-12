@@ -7,7 +7,7 @@ package pdf
 #include <CoreFoundation/CoreFoundation.h>
 #include "document_darwin.h"
 
-typedef struct { char *title; char *author; int valid; } BookMetadata;
+typedef struct { char *title; char *author; int valid; size_t pages; } BookMetadata;
 
 static char *metadataText(CGPDFDictionaryRef info, const char *key) {
     CGPDFStringRef value = NULL;
@@ -25,11 +25,12 @@ static char *metadataText(CGPDFDictionaryRef info, const char *key) {
     return buffer;
 }
 static BookMetadata readBookMetadata(int fd, off_t size) {
-    BookMetadata result = {NULL, NULL, 0};
+    BookMetadata result = {0};
     CGPDFDocumentRef document = openPDFDocument(fd, size);
     if (!document) return result;
     if (CGPDFDocumentIsUnlocked(document)) {
         result.valid = 1;
+        result.pages = CGPDFDocumentGetNumberOfPages(document);
         CGPDFDictionaryRef info = CGPDFDocumentGetInfo(document);
         result.title = metadataText(info, "Title");
         result.author = metadataText(info, "Author");
@@ -70,6 +71,9 @@ func ExtractMetadata(ctx context.Context, file *os.File) (books.Metadata, error)
 		return books.Metadata{}, fmt.Errorf("cannot read PDF metadata")
 	}
 	result := books.Metadata{Title: strings.Join(strings.Fields(C.GoString(data.title)), " ")}
+	if pages := int(data.pages); pages > 0 {
+		result.PageCount = &pages
+	}
 	author := strings.Join(strings.Fields(C.GoString(data.author)), " ")
 	// The PDF Author field is free text, not a list of names.
 	if author != "" {

@@ -9,6 +9,7 @@ covers, and metadata in one local directory. The Mac version requires macOS 13 o
 - Open the previous library automatically after a restart.
 - Import EPUB and PDF books through a file dialog or file drop.
 - Read embedded titles and authors, generate covers, and detect duplicate files.
+- Show the PDF page count in Book details when available.
 - Search by title, author, or file name, and view book details.
 - Change reading status to Unread, Reading, or Read.
 - Delete a book and its cover from the library after confirmation.

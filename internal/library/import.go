@@ -140,6 +140,7 @@ func (library *Library) Import(ctx context.Context, source string) (_ ImportResu
 			book.Title = metadata.Title
 		}
 		book.Authors = metadata.Authors
+		book.PageCount = metadata.PageCount
 	}
 	if err := ctx.Err(); err != nil {
 		return ImportResult{}, err

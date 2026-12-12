@@ -70,6 +70,12 @@
             <dd class="format">{book.Format.toUpperCase()}</dd>
             <dd class="filename">{book.OriginalFilename}</dd>
           </div>
+          {#if book.PageCount != null && book.PageCount > 0}
+            <div>
+              <dt><Icon name="reading" size={14} />Pages</dt>
+              <dd>{book.PageCount.toLocaleString()}</dd>
+            </div>
+          {/if}
           <div>
             <dt><Icon name="calendar" size={14} />Date added</dt>
             <dd>{new Date(book.CreatedAt).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</dd>

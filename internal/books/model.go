@@ -22,8 +22,9 @@ type Author struct {
 }
 
 type Metadata struct {
-	Title   string
-	Authors []Author
+	Title     string
+	Authors   []Author
+	PageCount *int
 }
 
 type Tag struct {

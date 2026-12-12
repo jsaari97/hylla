@@ -64,7 +64,8 @@ func readBookMetadata(ctx context.Context, root *os.Root, id string, format book
 }
 
 // Called with the library mutex held. Only untouched, filename-based records
-// are eligible. A failed extraction is retried at the next library session.
+// can receive a new title or authors. Any PDF can receive a missing page count.
+// A failed extraction is retried at the next library session.
 func (library *Library) fillMissingMetadata(ctx context.Context, stored []books.Book) ([]books.Book, error) {
 	if library.metadataChecked == nil {
 		library.metadataChecked = make(map[string]bool)
@@ -80,7 +81,9 @@ func (library *Library) fillMissingMetadata(ctx context.Context, stored []books.
 			return nil, err
 		}
 		fallback := filenameTitle(book.OriginalFilename)
-		if library.metadataChecked[book.ID] || book.Title != fallback || len(book.Authors) != 0 || !book.CreatedAt.Equal(book.UpdatedAt) {
+		needsText := book.Title == fallback && len(book.Authors) == 0 && book.CreatedAt.Equal(book.UpdatedAt)
+		needsPages := book.Format == books.FormatPDF && book.PageCount == nil
+		if library.metadataChecked[book.ID] || (!needsText && !needsPages) {
 			continue
 		}
 		if root == nil {
@@ -95,7 +98,19 @@ func (library *Library) fillMissingMetadata(ctx context.Context, stored []books.
 			return nil, ctx.Err()
 		}
 		library.metadataChecked[book.ID] = true
-		if err != nil || (metadata.Title == "" && len(metadata.Authors) == 0) {
+		if err != nil {
+			continue
+		}
+		if needsPages && metadata.PageCount != nil {
+			changed, err := storage.FillPageCount(ctx, library.DB, book.ID, *metadata.PageCount)
+			if err != nil {
+				return nil, fmt.Errorf("save PDF page count: %w", err)
+			}
+			if changed {
+				stored[index].PageCount = metadata.PageCount
+			}
+		}
+		if !needsText || (metadata.Title == "" && len(metadata.Authors) == 0) {
 			continue
 		}
 		updated := time.Now().UTC()

@@ -17,6 +17,9 @@ import (
 func ExtractMetadata(ctx context.Context, file *os.File) (books.Metadata, error) {
 	var metadata books.Metadata
 	err := withPDFDocument(ctx, file, func(instance pdfium.Pdfium, document references.FPDF_DOCUMENT) error {
+		if pages, err := instance.FPDF_GetPageCount(&requests.FPDF_GetPageCount{Document: document}); err == nil && pages.PageCount > 0 {
+			metadata.PageCount = &pages.PageCount
+		}
 		for _, name := range []string{"Title", "Author"} {
 			tag, err := instance.FPDF_GetMetaText(&requests.FPDF_GetMetaText{Document: document, Tag: name})
 			// PDFium reports absent fields as errors. Read fields separately so

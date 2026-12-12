@@ -51,6 +51,9 @@ func TestExtractMetadata(t *testing.T) {
 		if err != nil || metadata.Title != strings.Join(strings.Fields(test.title), " ") {
 			t.Fatalf("metadata=%+v, error=%v", metadata, err)
 		}
+		if metadata.PageCount == nil || *metadata.PageCount != 1 {
+			t.Fatal("expected one page")
+		}
 		if test.author != "" && (len(metadata.Authors) != 1 || metadata.Authors[0].Name != test.author) {
 			t.Fatalf("author=%+v", metadata.Authors)
 		}
@@ -64,6 +67,9 @@ func TestMetadataMissingInvalidAndCancelled(t *testing.T) {
 	metadata, err := ExtractMetadata(context.Background(), openFixture(t, renderFixture(0)))
 	if err != nil || metadata.Title != "" || len(metadata.Authors) != 0 {
 		t.Fatalf("missing metadata failed: %+v, %v", metadata, err)
+	}
+	if metadata.PageCount == nil || *metadata.PageCount != 2 {
+		t.Fatal("expected two pages without a document information dictionary")
 	}
 	if _, err := ExtractMetadata(context.Background(), openFixture(t, []byte("not a PDF"))); err == nil {
 		t.Fatal("invalid PDF accepted")

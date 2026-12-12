@@ -726,8 +726,8 @@ Add best-effort EPUB metadata and cover extraction. A metadata error must not st
 
 ### Milestone 3: PDF metadata
 
-Hylla reads PDF titles and authors when available. It uses a standard cover
-if it cannot render the first page. PDF page count extraction is still pending.
+Hylla reads PDF titles, authors, and page counts when available. It uses a standard cover
+if it cannot render the first page.
 
 PDF first-page covers use CoreGraphics on macOS and PDFium WebAssembly on other platforms.
 

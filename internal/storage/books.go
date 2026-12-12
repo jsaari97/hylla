@@ -10,7 +10,7 @@ import (
 	"github.com/jsaari97/hylla/internal/books"
 )
 
-const bookColumns = `id, title, format, original_filename, file_hash,
+const bookColumns = `id, title, format, original_filename, file_hash, page_count,
 	reading_status, created_at, updated_at`
 
 func InsertBook(ctx context.Context, db *sql.DB, book books.Book) error {
@@ -21,8 +21,8 @@ func InsertBook(ctx context.Context, db *sql.DB, book books.Book) error {
 	defer tx.Rollback()
 
 	_, err = tx.ExecContext(ctx, `INSERT INTO books (`+bookColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		book.ID, book.Title, book.Format, book.OriginalFilename, book.FileHash,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		book.ID, book.Title, book.Format, book.OriginalFilename, book.FileHash, book.PageCount,
 		book.ReadingStatus, book.CreatedAt.Format(time.RFC3339Nano), book.UpdatedAt.Format(time.RFC3339Nano))
 	if err != nil {
 		return fmt.Errorf("insert book: %w", err)
@@ -186,6 +186,16 @@ func ListBooks(ctx context.Context, db *sql.DB) ([]books.Book, error) {
 	return result, tags.Err()
 }
 
+// A page count is derived from the file and does not change the edit timestamp.
+func FillPageCount(ctx context.Context, db *sql.DB, id string, pages int) (bool, error) {
+	result, err := db.ExecContext(ctx, `UPDATE books SET page_count = ? WHERE id = ? AND page_count IS NULL`, pages, id)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count != 0, err
+}
+
 // The SQL guard preserves edits made after metadata was read.
 func FillBookMetadata(ctx context.Context, db *sql.DB, id, fallbackTitle string, metadata books.Metadata, updated time.Time) (bool, error) {
 	tx, err := db.BeginTx(ctx, nil)
@@ -229,7 +239,7 @@ func scanBook(row interface{ Scan(...any) error }) (books.Book, error) {
 	var book books.Book
 	var created, updated string
 	err := row.Scan(&book.ID, &book.Title, &book.Format, &book.OriginalFilename,
-		&book.FileHash, &book.ReadingStatus, &created, &updated)
+		&book.FileHash, &book.PageCount, &book.ReadingStatus, &created, &updated)
 	if err != nil {
 		return books.Book{}, err
 	}
