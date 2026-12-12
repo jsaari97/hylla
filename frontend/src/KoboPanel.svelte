@@ -12,7 +12,9 @@
   export let reader: Status | undefined;
   let checking: Promise<void> | undefined;
   let pending = "";
-  let ejected = false;
+  let showSending = false;
+  let sendingTimer: ReturnType<typeof setTimeout>;
+  let ejectedName = "";
   let hideConfirmation: ReturnType<typeof setTimeout>;
   let failure = "";
   let scanError = "";
@@ -28,13 +30,13 @@
   async function refresh() {
     try {
       const current = await GetKobo();
-      if (current.Key) ejected = false;
+      if (current.Key) ejectedName = "";
       if (current.Key !== reader?.Key) confirmID = "";
       reader = current.Key ? current : undefined;
       scanError = "";
     } catch (error) {
       reader = undefined;
-      ejected = false;
+      ejectedName = "";
       scanError = error instanceof Error ? error.message : String(error);
     } finally {
       checking = undefined;
@@ -48,6 +50,7 @@
     }, 5000);
     return () => {
       clearInterval(timer);
+      clearTimeout(sendingTimer);
       clearTimeout(hideConfirmation);
     };
   });
@@ -70,20 +73,19 @@
     busy = true;
     confirmID = "";
     failure = "";
-    pending = {
-      send: "Sending to device…",
-      remove: "Removing from Kobo…",
-      eject: "Ejecting Kobo…",
-    }[action];
+    pending = action;
+    if (action === "send") {
+      sendingTimer = setTimeout(() => showSending = true, 500);
+    }
     try {
       if (checking) await checking;
       if (reader?.Key !== key) return;
       if (action === "eject") {
         await EjectKobo(key);
+        ejectedName = reader.Name;
         reader = undefined;
-        ejected = true;
         clearTimeout(hideConfirmation);
-        hideConfirmation = setTimeout(() => ejected = false, 5000);
+        hideConfirmation = setTimeout(() => ejectedName = "", 5000);
       } else if (target) {
         const transfer = action === "remove" ? RemoveFromKobo : SendToKobo;
         await transfer(key, target.ID);
@@ -91,16 +93,30 @@
     } catch (error) {
       failure = error instanceof Error ? error.message : String(error);
     } finally {
-      if (!ejected) await refresh();
+      if (!ejectedName) await refresh();
+      clearTimeout(sendingTimer);
+      showSending = false;
       pending = "";
       busy = false;
     }
   }
 </script>
 
-{#if reader || ejected || failure || scanError}
+{#if reader || ejectedName || failure || scanError}
   <section aria-label="Kobo USB">
-    {#if reader}
+    {#if ejectedName || (reader && pending === "eject")}
+      <div class="device" role="status" aria-atomic="true">
+        {#if ejectedName}
+          <Icon name="read" size={16} />
+        {:else}
+          <span class="spinner" aria-hidden="true"></span>
+        {/if}
+        <div>
+          <strong>{ejectedName || reader?.Name}</strong>
+          <p>{ejectedName ? "Safe to disconnect." : "Ejecting…"}</p>
+        </div>
+      </div>
+    {:else if reader}
       <div class="device">
         <Icon name="device" size={16} />
         <div>
@@ -112,12 +128,12 @@
           <Icon name="eject" size={13} />Eject
         </button>
       </div>
-    {:else if ejected}
-      <p role="status">Kobo ejected. You can disconnect the USB cable.</p>
     {/if}
-    {#if pending}
-      <p role="status">{pending}</p>
-    {:else if reader && book}
+    {#if pending === "remove"}
+      <p role="status">Removing from Kobo…</p>
+    {:else if showSending}
+      <p class="sending" role="status">Sending to device…</p>
+    {:else if reader && book && pending !== "eject"}
       {#if confirmID}
         <p>Remove “{book.Title}” from Kobo? The library copy will stay in Hylla.</p>
         <div class="actions">
@@ -130,7 +146,8 @@
           <button disabled={busy} onclick={() => book && confirmRemoval(book.ID)}>Remove…</button>
         </div>
       {:else}
-        <button class="primary" disabled={busy} onclick={() => perform("send")}>{sendToDeviceLabel}</button>
+        <button class="primary" class:waiting={pending === "send"} disabled={busy}
+          onclick={() => perform("send")}>{sendToDeviceLabel}</button>
       {/if}
     {/if}
     {#if failure}
@@ -156,10 +173,25 @@
   }
   .device, .actions, span { display: flex; align-items: center; gap: 6px; }
   .device { gap: 7px; color: var(--accent); }
+  .spinner {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin: 1px;
+    border: 2px solid #c3d5c9;
+    border-top-color: currentColor;
+    border-radius: 50%;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .spinner { animation: spin 800ms linear infinite; }
+    @keyframes spin { to { transform: rotate(1turn); } }
+  }
   .eject { margin-left: auto; gap: 4px; flex-shrink: 0; }
   .device p { color: #616c64; }
   .actions { justify-content: space-between; flex-wrap: wrap; }
   span { color: var(--accent); font-weight: 600; }
   button { min-height: 26px; padding: 4px 6px; }
+  .waiting:disabled { opacity: 1; cursor: progress; }
+  .sending { min-height: 26px; display: grid; place-items: center; color: var(--accent); }
   .remove { background: #a13b35; color: white; }
 </style>

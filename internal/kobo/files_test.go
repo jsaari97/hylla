@@ -36,7 +36,7 @@ func fixture(t *testing.T) *device {
 		t.Fatal("reader not found", err)
 	}
 	t.Cleanup(func() { d.root.Close() })
-	d.status.FreeBytes = 1024
+	d.status.FreeBytes = 1 << 20
 	return d
 }
 
@@ -57,7 +57,13 @@ func TestTransfer(t *testing.T) {
 			}
 			name := id + ext
 			source := filepath.Join(t.TempDir(), name)
-			write(t, source, "book data")
+			original := "book data"
+			deviceName := name
+			if ext == ".epub" {
+				original = sampleEPUB(t)
+				deviceName = id + kepubSuffix
+			}
+			write(t, source, original)
 			if err := d.transfer(ctx, "another reader", source, false); err == nil {
 				t.Fatal("accepted wrong reader")
 			}
@@ -67,8 +73,10 @@ func TestTransfer(t *testing.T) {
 			if err := d.transfer(ctx, s.Key, source, false); err == nil {
 				t.Fatal("accepted duplicate")
 			}
-			dest := filepath.Join(d.root.Name(), folder, name)
-			if data, err := os.ReadFile(dest); err != nil || string(data) != "book data" {
+			dest := filepath.Join(d.root.Name(), folder, deviceName)
+			if ext == ".epub" {
+				checkKEPUB(t, dest)
+			} else if data, err := os.ReadFile(dest); err != nil || string(data) != original {
 				t.Fatal("copy changed", err)
 			}
 			other := filepath.Join(filepath.Dir(dest), "other.pdf")
@@ -83,7 +91,7 @@ func TestTransfer(t *testing.T) {
 			if _, err := os.Stat(dest); !errors.Is(err, os.ErrNotExist) {
 				t.Fatal("copy remains")
 			}
-			for path, want := range map[string]string{source: "book data", other: "keep", filepath.Join(d.root.Name(), ".kobo", "KoboReader.sqlite"): "unchanged"} {
+			for path, want := range map[string]string{source: original, other: "keep", filepath.Join(d.root.Name(), ".kobo", "KoboReader.sqlite"): "unchanged"} {
 				if data, err := os.ReadFile(path); err != nil || string(data) != want {
 					t.Fatal(path, err)
 				}

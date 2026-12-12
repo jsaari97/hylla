@@ -49,8 +49,15 @@ The library copy stays in Hylla.
 Select **Eject** beside the reader name. Wait for the confirmation before
 you disconnect the USB cable.
 
-Hylla copies the original file to `Hylla/<book ID>.epub` or
-`Hylla/<book ID>.pdf`. It recognizes only its own transfers. It leaves the
+Hylla uses [kepubify](https://github.com/pgaskin/kepubify) to convert EPUB
+files locally when you send them. It saves the device copy as
+`Hylla/<book ID>.kepub.epub`. The library EPUB stays unchanged. Hylla copies
+PDF files to `Hylla/<book ID>.pdf` without conversion.
+
+Hylla still recognizes earlier EPUB transfers. To use KEPUB for one of
+these books, remove the device copy and send the book again.
+
+Hylla recognizes only its own transfers. It leaves the
 Kobo database and other folders unchanged. If a folder named `Hylla` already
 exists without the ownership marker, Hylla refuses to use it.
 

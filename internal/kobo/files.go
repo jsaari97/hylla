@@ -137,8 +137,9 @@ func (d *device) inspect(ctx context.Context) (Status, error) {
 		if err := ctx.Err(); err != nil {
 			return Status{}, err
 		}
-		if entry.Type().IsRegular() && bookFile(entry.Name()) {
-			status.Files = append(status.Files, entry.Name())
+		name := libraryName(entry.Name())
+		if entry.Type().IsRegular() && bookFile(name) {
+			status.Files = append(status.Files, name)
 		}
 	}
 	return status, nil
@@ -167,7 +168,12 @@ func (d *device) transfer(ctx context.Context, key, path string, remove bool) er
 		return err
 	}
 	defer dir.Close()
+	// Prefer an existing plain EPUB for removal. Never overwrite it on send.
 	info, err := dir.Lstat(name)
+	if base, ok := strings.CutSuffix(name, ".epub"); ok && errors.Is(err, fs.ErrNotExist) {
+		name = base + kepubSuffix
+		info, err = dir.Lstat(name)
+	}
 	if remove {
 		if err != nil {
 			return err
@@ -194,6 +200,22 @@ func (d *device) transfer(ctx context.Context, key, path string, remove bool) er
 	}
 	if !info.Mode().IsRegular() || info.Size() == 0 {
 		return errors.New("invalid library file")
+	}
+	if strings.HasSuffix(name, kepubSuffix) {
+		converted, err := os.CreateTemp("", "hylla-*.kepub.epub")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(converted.Name())
+		defer converted.Close()
+		if err := convertEPUB(ctx, src, info.Size(), converted); err != nil {
+			return fmt.Errorf("convert EPUB to KEPUB: %w", err)
+		}
+		src = converted
+		info, err = src.Stat()
+		if err != nil {
+			return err
+		}
 	}
 	if uint64(info.Size()) > d.status.FreeBytes {
 		return errors.New("not enough space on Kobo")

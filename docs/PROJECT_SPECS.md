@@ -12,7 +12,7 @@ The app should focus on the core workflow:
 4. Send books to Kobo over USB.
 5. After USB support, test local Wi-Fi transfer with the built-in Kobo **Sync** function.
 
-No accounts, cloud backend, plugins, conversion engine, or multi-user features.
+No accounts, cloud backend, plugins, general format conversion, or multi-user features.
 
 ## Stack
 
@@ -614,7 +614,11 @@ Initial functionality:
 - send PDF files
 - remove transferred books
 
-Hylla should transfer the original managed file without conversion.
+For USB transfers, convert the managed EPUB to KEPUB locally and use the
+`.kepub.epub` suffix. Leave the library file unchanged. Copy PDFs without
+conversion. Recognize earlier plain EPUB transfers for detection, duplicate
+prevention, and removal. If conversion fails, report the error and do not
+publish a partial book.
 
 Hylla must copy books only to a Hylla-owned directory on the Kobo. The transferred file name must contain the Hylla book ID. Hylla must remove only the file that matches that ID inside the Hylla-owned directory.
 
