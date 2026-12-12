@@ -84,7 +84,10 @@
     {#if deleting}
       <p>Remove “{target?.Name}” from {affected} {affected === 1 ? "book" : "books"} and delete the tag? All books will stay in the library.</p>
     {:else}
-      <input aria-label="Tag name" placeholder="Tag name" bind:value={name} disabled={busy} />
+      <input
+        aria-label="Tag name" placeholder="Tag name" bind:value={name} disabled={busy}
+        autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+      />
     {/if}
     {#if failed}<p role="alert">Cannot save this change. Check the tag name and library.</p>{/if}
     <footer>

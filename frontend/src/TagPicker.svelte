@@ -60,7 +60,11 @@
   <header>Edit tags<button onclick={() => { close(); anchor.trigger.focus({ preventScroll: true }); }}>Done</button></header>
   <div class="search">
     <Icon name="search" size={15} />
-    <input bind:this={search} type="search" aria-label="Search or create a tag" placeholder="Search or create a tag…" bind:value={query} />
+    <input
+      bind:this={search} type="search" bind:value={query}
+      aria-label="Search or create a tag" placeholder="Search or create a tag…"
+      autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+    />
   </div>
   {#if failed}<p class="error" role="alert">Could not save tag changes.</p>{/if}
   <div class="choices" bind:this={list}>

@@ -35,9 +35,15 @@
 <form aria-label="Edit metadata" onsubmit={save}>
   <fieldset disabled={busy}>
     <label for="metadata-title">Title</label>
-    <input id="metadata-title" type="text" bind:this={titleInput} bind:value={title} required />
+    <input
+      id="metadata-title" type="text" bind:this={titleInput} bind:value={title} required
+      autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+    />
     <label for="metadata-authors">Authors</label>
-    <textarea id="metadata-authors" bind:value={authors} rows="2" aria-describedby="authors-help"></textarea>
+    <textarea
+      id="metadata-authors" bind:value={authors} rows="2" aria-describedby="authors-help"
+      autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+    ></textarea>
     <p id="authors-help">One author per line</p>
     {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
     <div class="actions">
