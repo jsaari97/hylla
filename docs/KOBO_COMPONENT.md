@@ -12,6 +12,157 @@ when the proxy stopped. Removing a local download did not produce an
 identifiable file removal report. A separate reader action can avoid both
 dependencies for files in the Hylla folder.
 
+## Phase 2.1 — inventory and sample transfer
+
+The earlier hardware tests passed with temporary programs. The new
+reader command and HTTPS test server can exchange a list of book IDs.
+The read-only inventory and sample transfer passed the hardware tests.
+Sample removal passed the local and hardware tests.
+The [phase 2 specification](PROJECT_SPECS.md#phase-2--reader-component-and-sync-management)
+defines the requirements. Use this implementation order.
+
+1. **2.1 Reader component.** Start with a read-only Go command and a local
+   HTTPS test server. Return the managed book IDs from a test folder and
+   compare them with USB inspection. Then add verified transfer and removal.
+2. **2.2 USB setup.** Add installation, updates, pairing, revocation and
+   removal. Preserve existing NickelMenu settings and USB books.
+3. **2.3 Sync management.** Persist requests, ownership, inventory and
+   results per library and reader in SQLite. Test cancellation and retries.
+4. **2.4 Reliability.** Test interrupted transfers, lost replies, insufficient
+   space, sleep, unavailable computers and concurrent USB access.
+5. **2.5 Hardware validation.** Repeat the [hardware checklist](#hardware-test-and-recovery-checklist)
+   with the production build. Desktop controls follow in phase 3.
+
+### Local inventory test
+
+Run this test from the project directory. Keep the temporary pairing file
+private. The test server creates a new key and certificate each time.
+It refuses to overwrite a file. Its private key stays in memory.
+
+In the first terminal, start the server. Copy the printed folder path.
+
+```sh
+testdir=$(mktemp -d)
+echo "$testdir"
+go run ./cmd/inventory-server -pairing "$testdir/pairing.json"
+```
+
+In a second terminal, set `testdir` to that path. Run these commands.
+
+```sh
+mkdir "$testdir/Hylla"
+printf 'Hylla USB v1' > "$testdir/Hylla/.hylla"
+touch "$testdir/Hylla/792ac999-2e6a-4daa-a49b-1e07b2af3759.kepub.epub"
+go run ./cmd/hylla-reader -mount "$testdir" -pairing "$testdir/pairing.json"
+```
+
+Check that the server shows one ID. Stop the server with Ctrl-C.
+The test server only prints IDs. It does not update the library.
+The reader uses `/mnt/onboard` if you omit `-mount`. It sends a sorted
+list of unique IDs. A failed scan sends no list.
+
+The [shared file rules](../internal/kobo/managed/files.go) apply to USB and
+Wi-Fi. The reader requires the exact folder marker. USB inspection can
+also report a reader without a Hylla folder. The desktop does the
+[KEPUB conversion](../internal/kobo/kepub.go). The [USB implementation
+outside macOS](../internal/kobo/mount_other.go) cannot publish files on Linux.
+
+Run `go test ./...` on the Mac. The tests compare the IDs from USB and
+Wi-Fi. Build the reader command outside the repository.
+
+```sh
+CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w" -o "$testdir/hylla-reader" ./cmd/hylla-reader
+```
+
+For a hardware test, start a new server with a new pairing file.
+Use `-listen` with the Mac Wi-Fi address and port on a private network.
+The default address only permits local tests. The earlier transfer test
+used `nickel_misc:rescan_books_full`. A read-only scan needs no refresh.
+
+### Phase 2.1 sample transfer
+
+For a local test, use the inventory procedure with a new temporary folder.
+Add `-send-sample` to the server command and `-receive-sample` to the reader
+command. The server converts **Hylla Transfer 2.1** with the USB converter.
+The reader checks the file size and SHA-256 digest before and after
+publication. The server clears the request after a successful report.
+The request exists only in memory. The test allows seven seconds for
+the small sample. Large transfers need a background action.
+
+The hardware test uses `.adds/hylla-send-21/reader`, a separate pairing
+file in that folder and `.adds/nm/hylla-receive-21`.
+Select **Hylla - Receive 2.1**. After **Verified**, select
+**Hylla - Refresh books** and open the sample in **My Books**.
+Repeat the receive action. Expect **No pending transfer**.
+Check that the server received both IDs and sent the file only once.
+
+**The first transfer passed on the Libra H2O with firmware 4.38.23852.**
+The server sent the 2,117-byte KEPUB once. The reader reported **Verified**
+and returned the original USB book ID and the sample ID. The user opened
+**Hylla Transfer 2.1** on the Kobo.
+
+**The repeat check passed.** The Kobo displayed **No pending transfer**.
+The second report contained the same two book IDs. The server sent the
+sample only once across both runs.
+
+**The manual removal check passed.** The user removed the sample on the
+Kobo. The next report contained only the original USB book ID. The server
+did not send the sample again. We stopped the transfer test server.
+
+### Phase 2.1 remote removal
+
+Start a new test server with `-send-sample`. Use `-sync-sample` on the
+reader. The hardware test uses `.adds/hylla-sync-21/reader`, its pairing
+file and `.adds/nm/hylla-sync-21`. Leave USB disconnected during sync.
+
+1. Select **Hylla - Sync 2.1**. Wait for **Verified**. Refresh the books
+   and open **Hylla Transfer 2.1**. Return to **My Books**.
+2. Check the transfer report on the Mac. Enter `remove` in the server
+   terminal. Check for **Queued sample removal**.
+3. Select **Hylla - Sync 2.1** again. Wait for **Sample removed**.
+   Refresh the books. Check that the sample is absent and the original
+   USB book opens. Compare the inventory with the initial USB record.
+
+**Remote removal passed on the Libra H2O with firmware 4.38.23852.**
+The reader verified the new Wi-Fi transfer and reported two book IDs.
+After the explicit removal request, the reader reported **Sample removed**.
+The only remaining ID matched the original USB inventory. The user
+confirmed that the sample disappeared and the original book opened.
+We stopped the test server. The test program and menu entry remain installed.
+
+The server stores the transfer receipt in memory for one pairing.
+An existing file cannot establish ownership. A complete inventory without
+the sample clears ownership. The reader checks the sample ID, folder
+marker, file type, size, SHA-256 digest and transfer receipt. The receipt
+includes the file inode and modification time. A change to either value
+can prevent removal, even if the contents are unchanged.
+
+The server issues each removal request once. If the reply is lost, check
+the next inventory. The server does not automatically repeat removal.
+Persistent requests and recovery across restarts are pending.
+
+### State after the inventory test
+
+**Phase 2.1 inventory passed on the Libra H2O with firmware 4.38.23852.**
+The Mac recorded one managed KEPUB over USB. After USB disconnection,
+the server received two reports. Both contained only the same book ID
+as the USB record. The user confirmed that **Hylla - Inventory 2.1**
+displayed **Inventory accepted.** This test checked IDs only.
+
+The inventory-only server is stopped. The reader still has `.adds/hylla-21/reader`,
+`.adds/hylla-21/pairing.json` and `.adds/nm/hylla-inventory-21`.
+The next server session requires a new pairing file.
+NickelMenu and both earlier test helpers remain installed.
+The [hardware log](#hardware-test-log) identifies their files. Check the
+reader before replacing any files. Keep the original Store settings.
+
+The temporary Go clients and Python receiver are outside Git and can expire
+with local temporary storage. The test used a fixed address, temporary
+credentials and a single sample ID. Generate new test credentials. Keep
+private keys, pairing data, device backups and device-specific builds out
+of Git. The earlier `cmd/kobo-probe` experiment implements the discontinued
+Store proxy. Phase 2 must work from a clean checkout without that directory.
+
 ## Evidence
 
 - The connected Libra H2O reported firmware 4.38.23852. The original Store

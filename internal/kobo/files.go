@@ -11,29 +11,12 @@ import (
 	"path/filepath"
 	"strings"
 	"uuid"
+
+	"github.com/jsaari97/hylla/internal/kobo/managed"
 )
 
-const folder = "Hylla"
-
-func directory(root *os.Root, name string) (*os.Root, error) {
-	info, err := root.Lstat(name)
-	if err != nil {
-		return nil, err
-	}
-	if !info.IsDir() {
-		return nil, fmt.Errorf("%s is not a directory", name)
-	}
-	dir, err := root.OpenRoot(name)
-	if err != nil {
-		return nil, err
-	}
-	opened, err := dir.Stat(".")
-	if err != nil || !os.SameFile(info, opened) {
-		dir.Close()
-		return nil, fmt.Errorf("%s changed", name)
-	}
-	return dir, nil
-}
+const folder = managed.Folder
+const kepubSuffix = managed.KEPUBSuffix
 
 func openDevice(path string) (*device, error) {
 	info, err := os.Lstat(path)
@@ -50,7 +33,7 @@ func openDevice(path string) (*device, error) {
 			root.Close()
 		}
 	}()
-	meta, err := directory(root, ".kobo")
+	meta, err := managed.Directory(root, ".kobo")
 	if err != nil {
 		return nil, nil
 	}
@@ -76,47 +59,8 @@ func openDevice(path string) (*device, error) {
 	return &device{root: root, status: Status{Name: modelName(data, filepath.Base(path)), Key: key}}, nil
 }
 
-func bookFile(name string) bool {
-	ext := filepath.Ext(name)
-	if ext != ".epub" && ext != ".pdf" {
-		return false
-	}
-	id := strings.TrimSuffix(name, ext)
-	parsed, err := uuid.Parse(id)
-	return err == nil && parsed.String() == id
-}
-
-// Never adopt a pre-existing directory just because its name matches.
 func (d *device) booksDir(create bool) (*os.Root, error) {
-	created := false
-	if create {
-		err := d.root.Mkdir(folder, 0755)
-		if err != nil && !errors.Is(err, fs.ErrExist) {
-			return nil, err
-		}
-		created = err == nil
-	}
-	dir, err := directory(d.root, folder)
-	if err != nil {
-		return nil, err
-	}
-	const marker = ".hylla"
-	const signature = "Hylla USB v1"
-	if created {
-		if err := dir.WriteFile(marker, []byte(signature), 0644); err != nil {
-			dir.Close()
-			d.root.Remove(folder)
-			return nil, err
-		}
-	}
-	info, err := dir.Lstat(marker)
-	if err == nil && info.Mode().IsRegular() && info.Size() == int64(len(signature)) {
-		if data, err := dir.ReadFile(marker); err == nil && string(data) == signature {
-			return dir, nil
-		}
-	}
-	dir.Close()
-	return nil, errors.New("cannot verify the Hylla folder on this Kobo")
+	return managed.Open(d.root, create)
 }
 
 func (d *device) inspect(ctx context.Context) (Status, error) {
@@ -129,18 +73,9 @@ func (d *device) inspect(ctx context.Context) (Status, error) {
 		return Status{}, err
 	}
 	defer dir.Close()
-	entries, err := fs.ReadDir(dir.FS(), ".")
+	status.Files, err = managed.Files(ctx, dir)
 	if err != nil {
 		return Status{}, err
-	}
-	for _, entry := range entries {
-		if err := ctx.Err(); err != nil {
-			return Status{}, err
-		}
-		name := libraryName(entry.Name())
-		if entry.Type().IsRegular() && bookFile(name) {
-			status.Files = append(status.Files, name)
-		}
 	}
 	return status, nil
 }
@@ -157,7 +92,7 @@ func (d *device) transfer(ctx context.Context, key, path string, remove bool) er
 		return err
 	}
 	name := filepath.Base(path)
-	if !bookFile(name) {
+	if !managed.BookFile(name) {
 		return errors.New("invalid book file")
 	}
 	if err := ctx.Err(); err != nil {
@@ -208,7 +143,7 @@ func (d *device) transfer(ctx context.Context, key, path string, remove bool) er
 		}
 		defer os.Remove(converted.Name())
 		defer converted.Close()
-		if err := convertEPUB(ctx, src, info.Size(), converted); err != nil {
+		if err := ConvertEPUB(ctx, src, info.Size(), converted); err != nil {
 			return fmt.Errorf("convert EPUB to KEPUB: %w", err)
 		}
 		src = converted
