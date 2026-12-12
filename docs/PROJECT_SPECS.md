@@ -10,9 +10,9 @@ The app should focus on the core workflow:
 2. Organize books with tags, browse the library, and search for books.
 3. Track reading status.
 4. Send books to Kobo over USB.
-5. After USB support, test local Wi-Fi transfer with the built-in Kobo **Sync** function.
+5. Optionally pair a Kobo over USB and manage Hylla books over local Wi-Fi with a reader component.
 
-No accounts, cloud backend, plugins, general format conversion, or multi-user features.
+No accounts, cloud backend, desktop plugins, general format conversion, or multi-user features.
 
 ## Stack
 
@@ -597,7 +597,7 @@ SQLite access and migrations.
 
 Avoid adding repository/service/interface layers unless they solve a real problem.
 
-Do not create packages for future features. Add `internal/kobo` when Kobo work starts. Add a general device abstraction only when a second device type requires it.
+Use `internal/kobo` for Kobo support. Share file naming and validation rules between USB and Wi-Fi. Add a general device abstraction only when a second device type requires it.
 
 ## Kobo USB Support
 
@@ -637,45 +637,113 @@ The user should not need a separate complicated device mode.
 
 ## Wi-Fi Support
 
-Wi-Fi sync is optional and outside the MVP. The next step is a Wi-Fi
-compatibility test on the Kobo Libra H2O. Keep USB transfer available
-without Wi-Fi setup.
+Wi-Fi is optional, off by default and outside the MVP. Use a small Go
+component on the reader, launched from NickelMenu. USB transfers remain
+available without NickelMenu or Wi-Fi setup.
 
-The preferred approach is to implement the necessary parts of the Kobo Sync API
-in the desktop app's Go backend. The standard Kobo software requests books
-from the app over the local network. This requires no additional software on
-the reader, separate server installation, or cloud service.
+Leave the Kobo Store address, built-in **Sync** action and Kobo database
+unchanged. Normal Kobo services must work when Hylla is closed. The desktop
+app serves paired readers on the local network only while Wi-Fi is enabled
+and the library is open. No Store proxy, cloud service or permanent background
+process is required.
 
-### Compatibility test
+### Phase 1 — Hardware results
 
-The API is unofficial. Test each target model and firmware version before
-claiming support. Start with one EPUB.
+The [reader component tests](KOBO_COMPONENT.md) passed on a Kobo Libra H2O
+with firmware 4.38.23852 and NickelMenu v0.6.0. The prototype transferred
+one KEPUB over HTTPS. The reader imported and opened it after a separate
+library refresh without a restart. Repeat transfer skipped the existing file.
+The next scan detected manual removal. Remote removal also passed.
+The original USB book remained unchanged and opened normally.
+The Store and normal sync worked with the test server stopped.
 
-1. Connect the reader over USB. Back up `.kobo/Kobo/Kobo eReader.conf`.
-2. Set `api_endpoint` to a stable local address for the desktop app.
-3. Eject the reader and connect it to the same local network as the computer.
-4. With the app running, press **Sync** on the reader. Check that the book
-   appears with the correct cover and metadata and opens in the standard reader.
-5. Repeat the sync. Check that the reader does not download the book again.
-6. Check Kobo Store access and purchased book sync with the app running and
-   closed. Restore the original endpoint over USB and verify normal sync.
+The prototype compared file counts and verification codes. Phase 2 must
+report individual managed book IDs. Large transfers, interrupted operations,
+other firmware versions and automatic refresh still require tests.
 
-Changing the endpoint can interrupt Kobo services. Use the test results to
-decide whether the app needs to forward requests to the Kobo Store.
+The [Store proxy experiment](KOBO_WIFI.md) is historical. Store access
+failed when the proxy stopped. The reader did not report manual download
+removal through the observed sync requests. A separate library address
+did not enable local sync. Exclude this approach from the release.
 
-### First Wi-Fi release
+### Phase 2 — Reader component and sync management
 
-- Keep Wi-Fi sync off by default. Explain the effect on Kobo services before setup.
-- Automate the backup and endpoint change over USB. Provide a USB action to
-  restore the original setting without overwriting unrelated changes.
-- Let the user select **Send to device** for individual EPUBs. Only offer
-  selected books to the paired reader.
-- When the user presses **Sync**, transfer only new or changed books.
-  The desktop app must be running and reachable at the configured address.
-- Let the reader manage downloaded files. Do not edit its database directly.
+#### Setup and removal
 
-Test PDF compatibility separately. Defer collections, reading status, and
-reading progress sync to later work.
+- Explain the third-party reader modification before setup. Check the model,
+  firmware, existing NickelMenu installation and pending Kobo updates over USB.
+  Back up affected settings and menu files. Never overwrite a pending update.
+- Reuse an existing compatible NickelMenu installation. Otherwise, obtain
+  approval and verify the installation package before installation. Confirm
+  that the reader starts normally before adding the Hylla menu file and helper.
+- Pair over USB. Give each reader a revocable key, the desktop address and
+  the server certificate to verify. Authenticate the reader and verify the
+  server over HTTPS. Keep keys out of logs. Do not collect Kobo credentials.
+- Permit users to disable Wi-Fi and revoke access without the reader attached.
+  Over USB, remove only Hylla's helper, menu file and pairing data. Preserve
+  books, other menu entries and existing NickelMenu installations.
+
+#### Transfer and inventory
+
+1. Save explicit send and removal requests by library, reader and book ID
+   across app restarts. Allow cancellation before the reader accepts a request.
+2. The user opens Hylla and selects **Sync with Hylla** on the reader.
+   The component connects to the paired desktop, checks the `Hylla/.hylla`
+   marker and scans the managed folder. Stop before changing files if the
+   connection, authentication or folder check fails.
+3. Match regular files by canonical Hylla book ID. Recognize existing USB
+   files, including legacy EPUBs. Exclude links, partial files and unrelated
+   books. Skip unchanged files. Report conflicts instead of replacing USB copies.
+4. For selected EPUBs, convert to KEPUB on the desktop with the USB conversion
+   rules. Keep the library original. Check free space, write a temporary file
+   and verify size and SHA-256 before publishing it. Preserve an existing
+   copy if a transfer fails. Support transfers longer than the menu timeout.
+5. For remote removal, require an explicit request and a record of the
+   Wi-Fi transfer to this reader. Verify the file ID and digest before deletion.
+   Protect USB-only files and changed files. Never infer a removal request
+   from an empty queue, missing library entry or failed connection.
+6. Rescan after changes. Report the managed IDs present and the result of
+   each operation. Record the last complete inventory and its time. A manual
+   removal must not trigger a new transfer without a new send request.
+7. Reconcile interrupted operations with the next scan before retrying.
+   Retain unconfirmed requests and the previous successful sync time on failure.
+   Prevent concurrent USB and Wi-Fi writes. Exit the helper after the session.
+
+#### Release checks
+
+Repeat the core hardware tests on each supported model and firmware version.
+Also test large books, low storage, sleep, interrupted transfers, lost replies,
+unavailable or unpaired computers, cancellation, key revocation and uninstall.
+Check a USB copy with the same book ID. Verify that a failed or incomplete
+scan cannot remove files or clear the previous inventory. Verify normal Store
+access and Kobo sync with Hylla closed and the computer off.
+
+### Phase 3 — User interface
+
+Use the existing Kobo controls. USB actions remain immediate. Wi-Fi actions
+enter the paired reader's queue. Show the reader name, connection status,
+last complete inventory time, last successful sync and any error.
+
+| Book status | Wi-Fi action |
+|---|---|
+| Available to send | **Send to device** |
+| Pending transfer or removal | **Cancel** before the reader accepts the request |
+| On device | **Remove** for a verified Wi-Fi copy |
+| USB copy | Manage over USB |
+| Awaiting confirmation | Check again at the next sync |
+| File conflict | Preserve the file and explain the conflict |
+
+Use **On device** only after USB inspection or a reader scan confirms file
+presence. Show when the observation was made. A file check cannot confirm
+that the book appears in **My Books**. Limit inventory claims to the Hylla folder.
+
+Provide **Sync with Hylla** and **Refresh books** in NickelMenu. After a
+file change, prompt the user to refresh only when the transfer has completed.
+Keep the two actions until automatic refresh and completion detection pass
+hardware tests. Provide setup, pairing, disable and removal controls in Hylla.
+
+Test PDF transfers over Wi-Fi separately. Defer collections, annotations,
+reading status and reading progress sync.
 
 ## Non-Goals
 
@@ -689,7 +757,7 @@ Do not implement initially:
 - Mac App Store distribution
 - automatic updates
 - user accounts
-- plugins
+- desktop plugins
 - metadata scraping
 - annotations
 - page/chapter progress
@@ -745,7 +813,8 @@ Verify that tags persist when the library reopens.
 
 Milestones 1 through 4 make the MVP.
 
-Do not start Kobo integration until all MVP milestones are reliable.
+Kobo USB support follows the MVP. The next Wi-Fi milestone is phase 2 of
+[Wi-Fi Support](#wi-fi-support).
 
 ## Recovery and Integrity
 
