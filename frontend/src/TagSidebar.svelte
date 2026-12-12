@@ -2,6 +2,7 @@
   import type { Book, Tag } from "../bindings/github.com/jsaari97/hylla/internal/books/models";
   import { CreateTag, DeleteTag, RenameTag } from "../bindings/github.com/jsaari97/hylla/libraryservice";
   import { clearTags, toggleTag, type ChangeTags, type TagFilter } from "./tags";
+  import Dropdown from "./Dropdown.svelte";
   import Icon from "./Icon.svelte";
 
   export let tags: Tag[];
@@ -10,6 +11,11 @@
   export let busy: boolean;
   export let filter: TagFilter;
   export let changeTags: ChangeTags;
+
+  const matchOptions = [
+    { value: "all", label: "Match all" },
+    { value: "any", label: "Match any" },
+  ] as const;
 
   let dialog: HTMLDialogElement;
   let target: Tag | undefined;
@@ -51,10 +57,8 @@
     </button>
   </header>
   {#if filter.ids.length > 1}
-    <select aria-label="Match selected tags" bind:value={filter.mode}>
-      <option value="all">Match all</option>
-      <option value="any">Match any</option>
-    </select>
+    <Dropdown label="Match selected tags" options={matchOptions} value={filter.mode}
+      onChange={(mode) => filter = { ...filter, mode }} />
   {/if}
   {#each tags as tag (tag.ID)}
     <div role="group" class:active={filter.ids.includes(tag.ID)}
@@ -101,12 +105,12 @@
 </dialog>
 
 <style>
-  section { margin-top: 20px; font-size: 12px; }
+  section { display: flex; flex-direction: column; gap: 3px; margin-top: 20px; font-size: 12px; }
+  section > :global(.trigger) { min-height: 30px; padding-inline: 11px 9px; }
   header, div, label, footer { display: flex; align-items: center; }
   header { padding-right: 2.5px; margin-bottom: 4px; }
   header button { padding: 3px 6px; min-height: 24px; color: var(--accent); }
   header button:first-of-type { margin-left: auto; }
-  select { margin: 0 0 5px 8px; background: transparent; color: var(--accent); border: none; }
   div { border-radius: 6px; padding: 0 12px; position: relative; }
   div:hover { background: #e3e7e3; }
   div.active { background: var(--selection); color: #274c37; font-weight: 600; }
