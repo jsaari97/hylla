@@ -21,6 +21,7 @@ covers, and metadata in one local directory. The Mac version requires macOS 13 o
   Changes take effect immediately. Use the sidebar to rename or delete tags.
 - Select multiple tags with Match all or Match any, or select Untagged.
 - Switch between a cover grid and a list with small cover thumbnails.
+- Send EPUB and PDF books to one Kobo reader over USB on macOS.
 
 Imports keep the source files unchanged. Missing metadata or covers do not stop
 an import. Hylla checks for interrupted imports and deletions when the library opens.
@@ -28,6 +29,30 @@ an import. Hylla checks for interrupted imports and deletions when the library o
 Hylla is in early development.
 If the previous library is unavailable,
 select its new location or create another library.
+
+## Kobo USB transfer on macOS
+
+Connect one Kobo and select **Connect** on the reader. When macOS mounts the
+volume, Hylla shows the model name and free space in **Book details**. For
+unknown models, Hylla shows the volume name. Detection can take up to five
+seconds.
+
+Choose **Send to device** in **Book details** or the book context menu.
+Wait for **On device**. Select **On device** in the sidebar to show only
+library books that Hylla transferred to the connected reader. Select the
+filter again to clear it.
+
+To remove the device copy, choose **Remove from device…** in the book context
+menu or **Remove…** in **Book details**. Confirm the removal in **Book details**.
+The library copy stays in Hylla.
+
+Select **Eject** beside the reader name. Wait for the confirmation before
+you disconnect the USB cable.
+
+Hylla copies the original file to `Hylla/<book ID>.epub` or
+`Hylla/<book ID>.pdf`. It recognizes only its own transfers. It leaves the
+Kobo database and other folders unchanged. If a folder named `Hylla` already
+exists without the ownership marker, Hylla refuses to use it.
 
 ## Development
 

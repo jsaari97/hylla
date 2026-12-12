@@ -7,6 +7,8 @@
   export let books: Book[];
   export let statusFilter: string;
   export let formatFilter: string;
+  export let deviceOnly: boolean;
+  export let deviceCount: number | null;
 
   $: libraryName = libraryPath.split(/[\\/]/).filter(Boolean).pop() ?? "Library";
 </script>
@@ -22,6 +24,15 @@
       </button>
     {/each}
   </nav>
+  {#if deviceCount !== null}
+    <nav aria-label="Device">
+      <button type="button" class="nav-item" class:active={deviceOnly}
+        aria-pressed={deviceOnly} onclick={() => deviceOnly = !deviceOnly}>
+        <Icon name="device" /><span>On device</span>
+        <span class="count">{deviceCount}</span>
+      </button>
+    </nav>
+  {/if}
   <p class="section-label formats-label">Formats</p>
   <nav aria-label="Book format">
     {#each [{ value: "all", label: "All formats" }, { value: "epub", label: "EPUB" }, { value: "pdf", label: "PDF" }] as format (format.value)}
@@ -37,3 +48,7 @@
     <strong>{libraryName}</strong>
   </div>
 </aside>
+
+<style>
+  nav + nav { margin-top: 3px; }
+</style>

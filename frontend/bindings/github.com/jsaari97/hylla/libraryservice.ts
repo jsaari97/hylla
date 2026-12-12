@@ -8,6 +8,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as books$0 from "./internal/books/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as kobo$0 from "./internal/kobo/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -29,8 +32,16 @@ export function DeleteTag(id: string): $CancellablePromise<void> {
     return $Call.ByID(2175204191, id);
 }
 
+export function EjectKobo(key: string): $CancellablePromise<void> {
+    return $Call.ByID(3910141830, key);
+}
+
 export function GetCover(id: string): $CancellablePromise<string> {
     return $Call.ByID(131482377, id);
+}
+
+export function GetKobo(): $CancellablePromise<kobo$0.Status> {
+    return $Call.ByID(1379968487);
 }
 
 export function GetLibrary(): $CancellablePromise<$models.LibraryView> {
@@ -53,8 +64,16 @@ export function OpenLibrary(): $CancellablePromise<string> {
     return $Call.ByID(2423459937);
 }
 
+export function RemoveFromKobo(key: string, id: string): $CancellablePromise<void> {
+    return $Call.ByID(683793115, key, id);
+}
+
 export function RenameTag(id: string, name: string): $CancellablePromise<void> {
     return $Call.ByID(1377392408, id, name);
+}
+
+export function SendToKobo(key: string, id: string): $CancellablePromise<void> {
+    return $Call.ByID(3751419840, key, id);
 }
 
 export function SetBookTag(bookID: string, tagID: string, assigned: boolean): $CancellablePromise<void> {

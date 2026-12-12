@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from "svelte";
   import type { Book, ReadingStatus } from "../bindings/github.com/jsaari97/hylla/internal/books/models";
-  import { readingStatuses } from "./libraryView";
+  import { readingStatuses, sendToDeviceLabel } from "./libraryView";
   import { popup, type Anchor } from "./popup";
   import { fade } from "svelte/transition";
   import Icon from "./Icon.svelte";
@@ -11,6 +11,8 @@
   export let close: () => void;
   export let onFile: (reveal: boolean) => void;
   export let onStatus: (value: ReadingStatus) => void;
+  export let onSend: (() => void) | undefined;
+  export let onRemoveFromDevice: (() => void) | undefined;
   export let onTags: () => void;
   export let onEdit: () => void;
   export let onDelete: () => void;
@@ -101,6 +103,11 @@
     <button role="menuitem" onclick={() => onFile(true)}>
       <Icon name="folder" />{navigator.platform.startsWith("Mac") ? "Show in Finder" : "Show in folder"}
     </button>
+    {#if onSend}
+      <button role="menuitem" onclick={onSend}><Icon name="device" />{sendToDeviceLabel}</button>
+    {:else if onRemoveFromDevice}
+      <button role="menuitem" onclick={onRemoveFromDevice}><Icon name="device" />Remove from device…</button>
+    {/if}
     <hr />
     <button role="menuitem" bind:this={statusButton} aria-haspopup="menu" aria-expanded={statuses}
       onpointerenter={() => hover(true)} onpointerleave={() => hover(false)}

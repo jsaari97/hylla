@@ -40,6 +40,7 @@
       </button>
     {/if}
   </div>
+  <slot />
   {#if selectedBook}
     {@const book = selectedBook}
     {#key book.ID}

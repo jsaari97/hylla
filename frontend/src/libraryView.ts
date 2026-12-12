@@ -2,6 +2,8 @@ import { ReadingStatus, type Book } from "../bindings/github.com/jsaari97/hylla/
 
 export type BookView = "grid" | "list";
 
+export const sendToDeviceLabel = "Send to device";
+
 export const readingStatuses = [
   { value: ReadingStatus.StatusUnread, label: "Unread", icon: "unread", tone: "muted" },
   { value: ReadingStatus.StatusReading, label: "Reading", icon: "reading", tone: "amber" },

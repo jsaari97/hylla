@@ -601,7 +601,8 @@ Do not create packages for future features. Add `internal/kobo` when Kobo work s
 
 ## Kobo USB Support
 
-Implement after the basic library works.
+The first implementation supports one mounted reader on macOS. Tests with a
+physical reader are still necessary.
 
 Initial functionality:
 
@@ -662,7 +663,7 @@ decide whether the app needs to forward requests to the Kobo Store.
 - Keep Wi-Fi sync off by default. Explain the effect on Kobo services before setup.
 - Automate the backup and endpoint change over USB. Provide a USB action to
   restore the original setting without overwriting unrelated changes.
-- Let the user select **Send to Kobo** for individual EPUBs. Only offer
+- Let the user select **Send to device** for individual EPUBs. Only offer
   selected books to the paired reader.
 - When the user presses **Sync**, transfer only new or changed books.
   The desktop app must be running and reachable at the configured address.
@@ -702,7 +703,8 @@ Hylla is initially a **library and device-management application**, not a readin
 ## Delivery Milestones
 
 Hylla includes the local workflow, EPUB and PDF metadata extraction, tags, and filters.
-The acceptance cases below define the checks for these features. Kobo support remains planned.
+The acceptance cases below define the checks for these features. Kobo USB
+transfer follows the MVP.
 
 ### Milestone 1: Complete local workflow
 

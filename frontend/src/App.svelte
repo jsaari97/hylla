@@ -5,6 +5,8 @@
   import type { Anchor } from "./popup";
   import TagSidebar from "./TagSidebar.svelte";
   import { countTags, clearTags, matchesTags, toggleTag, type ChangeTags } from "./tags";
+  import KoboPanel from "./KoboPanel.svelte";
+  import type { Status } from "../bindings/github.com/jsaari97/hylla/internal/kobo/models";
   import BookDetails from "./BookDetails.svelte";
   import Bookshelf from "./Bookshelf.svelte";
   import ImportResults from "./ImportResults.svelte";
@@ -30,6 +32,12 @@
   let cancelImport: (() => void) | null = null;
   let search = "";
   let selectedID = "";
+  let kobo: KoboPanel;
+  let reader: Status | undefined;
+  let deviceOnly = false;
+  $: deviceFiles = new Set(reader?.Files);
+  $: deviceIDs = new Set(books.filter(book => deviceFiles.has(`${book.ID}.${book.Format}`)).map(book => book.ID));
+  $: if (!reader) deviceOnly = false;
   let statusFilter = "all";
   let formatFilter = "all";
   let sortOrder = "recent";
@@ -37,6 +45,7 @@
 
   $: viewTitle = statusViews.find((view) => view.value === statusFilter)?.label ?? "All books";
   $: visibleBooks = books.filter((book) =>
+    (!deviceOnly || deviceIDs.has(book.ID)) &&
     matchesTags(book.Tags, tagFilter) &&
     (statusFilter === "all" || book.ReadingStatus === statusFilter) &&
     (formatFilter === "all" || book.Format === formatFilter) &&
@@ -195,6 +204,7 @@
   function clearFilters() {
     tagFilter = clearTags();
     search = "";
+    deviceOnly = false;
     statusFilter = "all";
     formatFilter = "all";
   }
@@ -220,14 +230,15 @@
 <div class="app-frame">
   {#if libraryPath}
     <main class="library-shell" aria-busy={busy}>
-      <LibrarySidebar {libraryPath} {books} bind:statusFilter bind:formatFilter>
+      <LibrarySidebar {libraryPath} {books} bind:statusFilter bind:formatFilter
+        bind:deviceOnly deviceCount={reader ? deviceIDs.size : null}>
         <TagSidebar {counts} {tags} {books} {busy} {changeTags} bind:filter={tagFilter} />
       </LibrarySidebar>
 
       <section class="workspace" aria-label="Book library">
         <LibraryToolbar
           {viewTitle} bind:search bind:sortOrder bind:bookView
-          filteredCount={activeTags.length || tagFilter.untagged || search || formatFilter !== "all" ? visibleBooks.length : null}
+          filteredCount={deviceOnly || activeTags.length || tagFilter.untagged || search || formatFilter !== "all" ? visibleBooks.length : null}
           {busy} {cancelled} {cancelImport} onImport={() => importBooks(ImportBooks)}
         >
           {#each activeTags as tag (tag.ID)}
@@ -257,13 +268,17 @@
         bind:this={details} {selectedBook} {busy}
         onTags={(anchor) => panel = { kind: "tags", id: selectedID, anchor }} onClose={() => selectedID = ""}
         onStatusChange={changeReadingStatus} onSave={saveMetadata} onDelete={deleteBook}
-      />
+      >
+        <KoboPanel bind:this={kobo} book={selectedBook} bind:busy bind:reader />
+      </BookDetails>
       {#if panel && target}
         {@const book = target}
         {@const anchor = panel.anchor}
         {#key anchor}
           {#if panel.kind === "menu"}
             <BookMenu {book} {anchor} close={closePanel}
+              onSend={reader && !deviceIDs.has(book.ID) ? () => { closePanel(); void kobo.sendToDevice(book); } : undefined}
+              onRemoveFromDevice={reader && deviceIDs.has(book.ID) ? () => { closePanel(); void kobo.confirmRemoval(book.ID); } : undefined}
               onFile={(reveal) => openFile(book.ID, reveal)}
               onStatus={(status) => { closePanel(); void changeReadingStatus(book, status); }}
               onTags={() => panel = { kind: "tags", id: book.ID, anchor }}
