@@ -24,6 +24,7 @@ func TestMessages(t *testing.T) {
 		{&tls.CertificateVerificationError{Err: errors.New("private")}, "certificate"},
 		{syscall.ENETUNREACH, "Wi-Fi"},
 		{syscall.EHOSTUNREACH, "Wi-Fi"},
+		{syscall.ENOSPC, "Not enough space"},
 		{syscall.ECONNREFUSED, "Start"},
 		{context.DeadlineExceeded, "did not respond"},
 		{errors.New("private"), "Sync failed"},

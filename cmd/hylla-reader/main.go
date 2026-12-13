@@ -81,6 +81,8 @@ func message(err error) string {
 		return "Disconnect USB. Sync again on battery power."
 	case errors.Is(err, wifi.ErrSleep):
 		return "Sync stopped during sleep. Sync again while the Kobo is awake."
+	case errors.Is(err, syscall.ENOSPC):
+		return "Not enough space on the Kobo. Free space and retry the transfer on the Mac."
 	case errors.Is(err, wifi.ErrStorage):
 		return "Cannot verify Kobo storage. Disconnect USB and check the reader."
 	case errors.Is(err, wifi.ErrScan):

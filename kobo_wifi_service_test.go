@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -9,7 +10,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -80,7 +83,6 @@ func TestDesktopKoboSession(t *testing.T) {
 		t.Fatal("unowned removal")
 	}
 	must(service.CancelKoboWiFi(ctx, id, queue("send")))
-	request := queue("send")
 	dir := filepath.Join(root, "Hylla")
 	must(os.Mkdir(dir, 0700))
 	must(os.WriteFile(filepath.Join(dir, ".hylla"), []byte("Hylla USB v1"), 0600))
@@ -91,32 +93,65 @@ func TestDesktopKoboSession(t *testing.T) {
 	if !errors.Is(blocked, wifi.ErrInventory) {
 		t.Fatal("Wi-Fi request during USB transfer", blocked)
 	}
-	must(service.DisableKoboWiFi())
-	if syncReader() == nil {
-		t.Fatal("still listening")
-	}
-	if _, err := service.QueueKoboWiFi(ctx, id, book, "send"); err == nil {
-		t.Fatal("queued while disabled")
-	}
-	must(enable())
-	status, err := service.GetKoboWiFi(ctx)
-	must(err)
-	if !status.Enabled || status.PairingID != id || len(status.Requests) != 1 || status.Requests[0].ID != request {
-		t.Fatal(status)
+	// The Mac goes offline before the reader accepts the request.
+	// Use the same pairing and library after the server restarts.
+	checkOffline := func(request int64) {
+		t.Helper()
+		before, err := service.GetKoboWiFi(ctx)
+		must(err)
+		if !before.Enabled || before.PairingID != id || before.Inventory.SuccessfulAt.IsZero() {
+			t.Fatal("missing initial inventory", before)
+		}
+		if len(before.Requests) != 1 || before.Requests[0].ID != request || before.Requests[0].State != "pending" {
+			t.Fatal(before)
+		}
+		must(service.DisableKoboWiFi())
+		if err := syncReader(); !errors.Is(err, syscall.ECONNREFUSED) {
+			t.Fatal("expected a refused connection", err)
+		}
+		if _, err := service.QueueKoboWiFi(ctx, id, book, "send"); err == nil {
+			t.Fatal("queued while disabled")
+		}
+
+		// A listening computer can also fail to respond during the TLS handshake.
+		silent, err := net.Listen("tcp4", reader.Address.String())
+		must(err)
+		timeout, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+		_, err = reader.Sync(timeout, root)
+		cancel()
+		must(silent.Close())
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal("expected a connection timeout", err)
+		}
+
+		must(enable())
+		after, err := service.GetKoboWiFi(ctx)
+		must(err)
+		if !reflect.DeepEqual(before, after) {
+			t.Fatalf("offline sync changed library state: before=%+v after=%+v", before, after)
+		}
 	}
 	must(syncReader())
+	checkOffline(queue("send"))
 	path := filepath.Join(dir, book+".pdf")
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("book created while offline", err)
+	}
+	must(syncReader())
 	saved, err := os.ReadFile(path)
 	must(err)
 	if !bytes.Equal(saved, data) {
 		t.Fatal("incorrect PDF")
 	}
-	status, err = service.GetKoboWiFi(ctx)
+	status, err := service.GetKoboWiFi(ctx)
 	must(err)
 	if len(status.Results) != 1 || status.Results[0].Status != "verified" || len(status.Inventory.IDs) != 1 || status.Inventory.IDs[0] != book {
 		t.Fatal(status)
 	}
-	queue("remove")
+	checkOffline(queue("remove"))
+	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, data) {
+		t.Fatal("book changed while offline", err)
+	}
 	must(syncReader())
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("book remains")

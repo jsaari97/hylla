@@ -14,7 +14,11 @@ dependencies for files in the Hylla folder.
 
 ## Next session
 
-**Phase 2.4 is in progress. Next, test low storage and unavailable computers.**
+**Phase 2.4 software tests passed. Next, start phase 2.5 hardware validation.**
+
+Use the existing NickelMenu installation on the Libra H2O. Get approval
+before installing the current ARMv7 reader and creating a new USB pairing.
+Start with a battery-only inventory. Use a disposable book for transfers.
 
 SQLite schema 6 stores requests, complete inventories, Wi-Fi receipts
 and results per library and pairing. The desktop service and the test
@@ -41,10 +45,9 @@ test on hardware as a test limitation. Keep NickelMenu on this reader.
 
 ### Remaining phases
 
-- **2.4 Reliability.** Test long transfers on hardware. Check low storage,
-  sleep, unavailable computers and concurrent USB access.
 - **2.5 Hardware validation.** Repeat the [hardware checklist](#hardware-test-and-recovery-checklist)
-  with the production build. Check the exact error messages for Wi-Fi
+  with the production build. Check long transfers, low storage, sleep,
+  USB access and an unavailable Mac. Record the exact messages for Wi-Fi
   loss and revoked access. The automated test verified key rejection.
 - **Phase 3.** Add desktop controls for setup, sync, disabling Wi-Fi,
   revocation and removal. See the [project specification](PROJECT_SPECS.md#wi-fi-support).
@@ -112,6 +115,24 @@ also stopped publication and removal and preserved a replacement file.
 The battery signal, mount ID and sleep detection still need verification
 on the Libra H2O. First check a battery-only inventory. Then use a
 disposable book for interruption tests.
+
+### Low storage and an unavailable Mac
+
+The reader requires space for two copies of the transfer file plus 1 MiB.
+Some FAT drivers need a second copy to prevent replacement of an existing
+file. The reader now shows a specific message if space is insufficient.
+
+**Local tests passed.** The space check accepted the exact limit and
+rejected one byte less. A simulated storage error interrupted a copy.
+The reader removed the partial file and kept the existing USB book.
+A second transfer succeeded.
+
+The desktop test stopped the server and then simulated a server that did
+not respond during the TLS handshake. It repeated both tests with a pending
+send and a pending removal. The reader files, queue, inventory, results and
+last successful sync time stayed unchanged. Both operations succeeded
+after the server restarted. The tests used temporary folders and local
+connections. They did not fill the Kobo or change its files.
 
 ## Phase 2.3 — Paired library sync
 

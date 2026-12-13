@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"syscall"
 
 	"github.com/jsaari97/hylla/internal/kobo/managed"
 )
@@ -182,7 +183,7 @@ func (s session) download(ctx context.Context, dir *os.Root, o offer, body io.Re
 // Allow space for the exclusive copy on older FAT filesystems and metadata.
 func (o offer) checkSpace(free uint64) error {
 	if free < uint64(o.size)*2+1<<20 {
-		return errors.New("not enough space on Kobo")
+		return syscall.ENOSPC
 	}
 	return nil
 }
