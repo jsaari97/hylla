@@ -146,7 +146,7 @@ func (s SetupStatus) Blockers() []string {
 	return problems
 }
 
-func (s SetupStatus) commonBlockers() []string {
+func (s SetupStatus) readerBlockers() []string {
 	var problems []string
 	if !s.Tested {
 		problems = append(problems, "This model and firmware combination has not passed the hardware tests.")
@@ -157,10 +157,15 @@ func (s SetupStatus) commonBlockers() []string {
 	if s.MenuUninstall {
 		problems = append(problems, "NickelMenu removal is pending.")
 	}
+	return problems
+}
+
+func (s SetupStatus) commonBlockers() []string {
+	problems := s.readerBlockers()
 	if !s.MenuDirectory {
-		problems = append(problems, "The NickelMenu folder is missing.")
+		problems = append(problems, "No NickelMenu folder found. Check the reader before using -stage-menu.")
 	} else if !s.MenuDocMatches {
-		problems = append(problems, "The NickelMenu document is missing or different.")
+		problems = append(problems, "Unknown or incomplete NickelMenu installation. Check the missing or different document.")
 	}
 	return problems
 }

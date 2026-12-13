@@ -15,13 +15,15 @@ import (
 
 func main() {
 	log.SetFlags(0)
+	stage := flag.String("stage-menu", "", "path to NickelMenu v0.6.0 KoboRoot.tgz")
+	approve := flag.Bool("approve-menu", false, "confirm NickelMenu is absent and approve the third-party modification and private configuration backup")
 	backup := flag.Bool("backup-menu", false, "save a private copy of the NickelMenu files on this Mac")
 	install := flag.String("install", "", "path to the trusted Linux ARMv7 Hylla reader build")
 	update := flag.String("update", "", "replace the installed reader with a trusted ARMv7 build")
 	restore := flag.Bool("restore", false, "create a new USB pairing after revocation")
 	digest := flag.String("sha256", "", "expected reader SHA-256")
 	address := flag.String("address", "", "Mac private IPv4 address and port")
-	confirmed := flag.Bool("menu-confirmed", false, "confirm that NickelMenu opens after a normal startup")
+	confirmed := flag.Bool("menu-confirmed", false, "confirm normal startup, NickelMenu and Kobo Store access")
 	revoke := flag.String("revoke", "", "revoke a pairing ID without USB")
 	uninstall := flag.Bool("uninstall", false, "remove the Hylla component and revoke its matching Mac pairing")
 	preview := flag.Bool("dry-run", false, "preview -uninstall without changing files")
@@ -32,6 +34,22 @@ func main() {
 	}
 	fmt.Println("NickelMenu is a third-party modification to the Kobo interface.")
 	ctx := context.Background()
+	if *stage != "" || *approve {
+		fmt.Println("After ejection the Kobo will install NickelMenu and restart. Setup saves a private Kobo configuration backup on this Mac.")
+		if flag.NFlag() != 2 || !*approve || *stage == "" {
+			log.Fatal("check that NickelMenu is absent, then use -stage-menu with -approve-menu alone")
+		}
+		backupPath, err := kobo.StageMenu(ctx, *stage)
+		if backupPath != "" {
+			fmt.Println("Verified private configuration backup at", backupPath)
+		}
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("NickelMenu package verified. Eject the Kobo and disconnect USB. Wait for the restart.")
+		fmt.Println("Check normal startup, NickelMenu and Kobo Store access before reconnecting for -install. Hylla is not paired.")
+		return
+	}
 	if *preview && !*uninstall {
 		log.Fatal("use -dry-run with -uninstall")
 	}
@@ -162,5 +180,5 @@ func main() {
 		}
 		os.Exit(1)
 	}
-	fmt.Println("USB checks passed. Confirm that NickelMenu opens on the reader before installation.")
+	fmt.Println("USB checks passed. Confirm normal startup, NickelMenu and Kobo Store access before installation.")
 }

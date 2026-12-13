@@ -671,7 +671,8 @@ did not enable local sync. Exclude this approach from the release.
 The [implementation plan and test results](KOBO_COMPONENT.md#next-session)
 record progress. Phase 2.1 sample tests passed. Phase 2.2 USB setup,
 pairing, updates and removal passed with an existing NickelMenu installation.
-Next, add verified NickelMenu installation for readers that lack it.
+The new NickelMenu setup command passed tests in temporary folders.
+Phase 2.2 is closed. We did not test this command on a reader without NickelMenu.
 The paired command supports inventory only. Library sync is pending.
 
 #### Setup and removal

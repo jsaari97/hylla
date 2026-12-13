@@ -14,10 +14,12 @@ dependencies for files in the Hylla folder.
 
 ## Next session
 
-**Continue phase 2.2. Add USB setup for a Kobo without NickelMenu.**
-Start with [the setup command](../cmd/kobo-setup/main.go) and
-[the USB checks](../internal/kobo/setup.go). The current installer
-requires an existing NickelMenu installation.
+**Phase 2.2 is closed. Start phase 2.3 with the persistent request queue.**
+
+The manual NickelMenu installation passed on the only available Kobo.
+The new [USB setup command](#first-installation-without-nickelmenu)
+passed tests in temporary folders. We accept the lack of a first installation
+test on hardware as a test limitation. Keep NickelMenu on this reader.
 
 ### State after the last test
 
@@ -31,23 +33,6 @@ requires an existing NickelMenu installation.
   To repeat the paired inventory test, follow the
   [existing NickelMenu procedure](#first-installation-with-an-existing-nickelmenu)
   and create a new pairing.
-
-### Remaining USB setup work
-
-1. Distinguish an absent NickelMenu installation from an unknown or
-   incomplete one. Keep the existing installation path for compatible
-   readers. A matching document alone cannot confirm that the menu works.
-2. Explain the third-party modification and get approval before installation.
-   Verify the package against a trusted release digest. Back up affected
-   files. Check again for pending updates immediately before writing.
-   Never replace an existing update package.
-3. Stage the verified package over USB. Stop after this step. After
-   ejection and restart, confirm normal startup, NickelMenu and Store
-   access before installing the Hylla program and pairing the reader.
-4. Test a bad digest, an existing update, interrupted writes, and a
-   second setup attempt. Check that refusal or failure preserves existing
-   files. Run `go test ./...` on the Mac and build the ARMv7 reader.
-   Repeat the first installation test on suitable hardware with approval.
 
 ### Remaining phases
 
@@ -236,9 +221,47 @@ sensitive information.
 No update files or installation path conflicts were present. All 11 files
 in the menu folder matched the backup. The test left the reader unchanged.
 
+### First installation without NickelMenu
+
+Use this procedure only on a Kobo Libra H2O with firmware 4.38.23852.
+Check that NickelMenu is absent on the reader. A missing folder alone
+cannot prove this. Run the USB check above. Continue only if the missing
+NickelMenu folder is the only problem. Stop if the folder exists but
+the document is missing or different.
+
+Download `KoboRoot.tgz` from the [NickelMenu v0.6.0 release](https://github.com/pgaskin/NickelMenu/releases/tag/v0.6.0).
+NickelMenu changes the Kobo interface at restart. The configuration backup
+can contain account information. Keep it private. It cannot restore the firmware.
+Use the following command only if you approve the modification and backup.
+
+```sh
+go run ./cmd/kobo-setup -stage-menu "$HOME/Downloads/KoboRoot.tgz" -approve-menu
+```
+
+Setup checks the SHA-256 digest against the release metadata stored in
+the code. It saves and verifies a private copy of `.kobo/Kobo/Kobo eReader.conf`
+in a new folder under `~/Library/Application Support/Hylla/Kobo backups`.
+It checks for updates before copying and again before it renames the
+verified temporary file to `.kobo/KoboRoot.tgz`. It cannot replace an
+existing update. If the copy stops, a hidden `.part` file can remain.
+Run the USB check again before another attempt.
+
+After success, eject the Kobo and disconnect USB. Wait for the restart.
+Check normal startup, open NickelMenu and open the Kobo Store. Stop if
+any check fails. Only then reconnect USB and follow the procedure below.
+The `-menu-confirmed` option confirms all three checks.
+
+**Mac tests passed in temporary reader folders.** The release package
+matched the expected digest. Tests covered a bad digest, an incomplete
+copy, cancellation, pending updates, existing files and a second attempt.
+To repeat the package test, set `HYLLA_TEST_NICKELMENU` to the downloaded
+file path and run `go test -count=1 ./internal/kobo -run TestStageMenu`.
+The earlier manual installation passed. We did not test the new command on a
+reader without NickelMenu.
+
 ### First installation with an existing NickelMenu
 
-Confirm normal startup and open NickelMenu on the reader. Connect it
+Confirm normal startup. Open NickelMenu and the Kobo Store. Connect the reader
 over USB. Use the trusted ARMv7 build from the local inventory procedure.
 Check its SHA-256 digest. Set `reader` to the build path and `digest` to
 the expected digest. Replace the example address with the private Wi-Fi
@@ -337,7 +360,6 @@ the server stopped and sent the inventory after server startup. The
 updated Kobo then sent the same single book ID over Wi-Fi with the
 new pairing. The user reported success. The server log cannot confirm
 which message the Kobo displayed with Wi-Fi off.
-Setup for a reader without NickelMenu is the [next task](#next-session).
 
 ### USB removal of the Hylla component
 
