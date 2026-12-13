@@ -1,11 +1,13 @@
 package wifi
 
 import (
-	"golang.org/x/sys/unix"
+	"context"
 	"os"
+
+	"golang.org/x/sys/unix"
 )
 
-func (o offer) publish(dir *os.Root, tmp string) error {
+func (o offer) publish(ctx context.Context, dir *os.Root, tmp string) error {
 	f, err := dir.Open(".")
 	if err != nil {
 		return err
@@ -21,7 +23,7 @@ func (o offer) publish(dir *os.Root, tmp string) error {
 			return err
 		}
 		defer src.Close()
-		return o.write(dir, o.name(), src)
+		return o.write(ctx, dir, o.name(), src)
 	default:
 		return err
 	}

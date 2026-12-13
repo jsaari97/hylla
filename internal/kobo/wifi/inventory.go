@@ -46,14 +46,18 @@ type Inventory struct {
 	IDs     []string `json:"ids"`
 }
 
-// Scan requires a marked folder even when the reader has no books.
-func Scan(ctx context.Context, mount string) (Inventory, error) {
+func openBooks(mount string) (*os.Root, error) {
 	root, err := os.OpenRoot(mount)
 	if err != nil {
-		return Inventory{}, err
+		return nil, err
 	}
 	defer root.Close()
-	dir, err := managed.Open(root, false)
+	return managed.Open(root, false)
+}
+
+// Scan requires a marked folder even when the reader has no books.
+func Scan(ctx context.Context, mount string) (Inventory, error) {
+	dir, err := openBooks(mount)
 	if err != nil {
 		return Inventory{}, err
 	}

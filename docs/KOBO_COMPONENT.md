@@ -14,7 +14,7 @@ dependencies for files in the Hylla folder.
 
 ## Next session
 
-**Phase 2.4 is in progress. Test USB access and sleep during sync next.**
+**Phase 2.4 is in progress. Next, test low storage and unavailable computers.**
 
 SQLite schema 6 stores requests, complete inventories, Wi-Fi receipts
 and results per library and pairing. The desktop service and the test
@@ -81,6 +81,37 @@ a test on the Libra H2O. To repeat the slow test, run this command.
 ```sh
 HYLLA_SLOW_TEST=1 go test -count=1 ./cmd/hylla-reader -run TestMenuTransfer
 ```
+
+### Sleep and USB access
+
+Use battery power for paired sync. Keep the Kobo awake and disconnected
+from USB. A charging cable also stops sync. The reader cannot reliably
+distinguish a charger from a computer by battery status alone.
+
+On Linux at `/mnt/onboard`, the worker checks the battery status and the
+writable mount ID. It uses the [Kobo power status convention](https://github.com/koreader/koreader/blob/master/frontend/device/kobo/powerd.lua)
+and requires `Discharging`. It compares [Linux boot and monotonic clocks](https://man7.org/linux/man-pages/man2/clock_gettime.2.html)
+to detect more than 250 milliseconds of sleep after the reader wakes.
+If the worker cannot verify these signals, it stops.
+
+The worker checks every 250 milliseconds during network waits. It also
+checks before file creation, publication, removal and result reports.
+If the storage changes or the reader detects sleep or USB power, the
+worker cancels the request. An accepted operation without a result stays
+in the queue. Disconnect USB and select **Sync with Hylla** again.
+The next scan checks the file before any retry.
+
+The desktop service blocks USB book transfers during Wi-Fi requests.
+It also rejects Wi-Fi requests during USB book transfers. These checks
+cannot prevent the operating system from exporting the volume.
+Do not connect USB during a transfer.
+
+**Local simulations passed.** The tests interrupted a partial HTTPS
+download during sleep, USB connection and folder replacement. The tests
+also stopped publication and removal and preserved a replacement file.
+The battery signal, mount ID and sleep detection still need verification
+on the Libra H2O. First check a battery-only inventory. Then use a
+disposable book for interruption tests.
 
 ## Phase 2.3 — Paired library sync
 

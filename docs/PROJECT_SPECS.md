@@ -676,8 +676,8 @@ Phase 2.2 is closed. We did not test this command on a reader without NickelMenu
 The paired command with `-library` supports inventory, queued transfers,
 removal, cancellation and recovery after a lost reply. The desktop service
 uses the same code with the open library. Local HTTPS tests passed.
-A 32-second background transfer passed in a local test. Sleep, concurrent
-USB access, hardware tests and desktop controls are pending.
+A 32-second background transfer passed in a local test. Local simulations
+covered sleep and USB access. Hardware tests and desktop controls are pending.
 
 #### Setup and removal
 

@@ -48,12 +48,7 @@ func (p Pairing) ReceiveSample(ctx context.Context, mount string) (string, error
 	if resp.StatusCode != http.StatusOK || o.size <= 0 || o.size > 1<<20 || err != nil || len(hash) != sha256.Size {
 		return "", errors.New("invalid sample offer")
 	}
-	root, err := os.OpenRoot(mount)
-	if err != nil {
-		return "", err
-	}
-	defer root.Close()
-	dir, err := managed.Open(root, false)
+	dir, err := openBooks(mount)
 	if err != nil {
 		return "", err
 	}
@@ -76,7 +71,7 @@ func (p Pairing) ReceiveSample(ctx context.Context, mount string) (string, error
 	return result, nil
 }
 
-func (o offer) check(dir *os.Root, name string) error {
+func (o offer) check(ctx context.Context, dir *os.Root, name string) error {
 	info, err := dir.Lstat(name)
 	if err != nil {
 		return err
@@ -94,7 +89,7 @@ func (o offer) check(dir *os.Root, name string) error {
 		return errors.New("book changed")
 	}
 	sum := sha256.New()
-	n, err := io.Copy(sum, io.LimitReader(f, o.size+1))
+	n, err := io.Copy(sum, io.LimitReader(sessionReader{ctx, f}, o.size+1))
 	if err != nil {
 		return err
 	}
@@ -104,28 +99,39 @@ func (o offer) check(dir *os.Root, name string) error {
 	return nil
 }
 
-func (o offer) existing(dir *os.Root) (bool, error) {
+// A legacy EPUB and a KEPUB with the same ID are a conflict.
+// No operation may choose one of several files with the same ID.
+func bookSuffix(dir *os.Root, id string) (string, error) {
+	var found string
 	for _, ext := range []string{".epub", ".pdf", managed.KEPUBSuffix} {
-		if ext == o.suffix {
+		_, err := dir.Lstat(id + ext)
+		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
-		if _, err := dir.Lstat(o.id + ext); !errors.Is(err, os.ErrNotExist) {
-			if err != nil {
-				return false, err
-			}
-			return false, errors.New("another book has this ID")
+		if err != nil {
+			return "", err
 		}
+		if found != "" {
+			return "", errors.New("conflicting book files")
+		}
+		found = ext
 	}
-	if _, err := dir.Lstat(o.name()); errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	} else if err != nil {
+	return found, nil
+}
+
+func (o offer) existing(ctx context.Context, dir *os.Root) (bool, error) {
+	suffix, err := bookSuffix(dir, o.id)
+	if err != nil || suffix == "" {
 		return false, err
 	}
-	return true, o.check(dir, o.name())
+	if suffix != o.suffix {
+		return false, errors.New("another book has this ID")
+	}
+	return true, o.check(ctx, dir, o.name())
 }
 
 func (o offer) receive(ctx context.Context, dir *os.Root, p Pairing) (string, error) {
-	if found, err := o.existing(dir); found || err != nil {
+	if found, err := o.existing(ctx, dir); found || err != nil {
 		return Present, err
 	}
 	resp, err := p.request(ctx, http.MethodGet, "/v1/sample", nil)
@@ -136,10 +142,10 @@ func (o offer) receive(ctx context.Context, dir *os.Root, p Pairing) (string, er
 	if resp.StatusCode != http.StatusOK || resp.ContentLength != o.size {
 		return "", errors.New("unexpected download response")
 	}
-	return o.download(ctx, dir, resp.Body)
+	return (session{p, ctx.Err}).download(ctx, dir, o, resp.Body)
 }
 
-func (o offer) download(ctx context.Context, dir *os.Root, body io.Reader) (string, error) {
+func (s session) download(ctx context.Context, dir *os.Root, o offer, body io.Reader) (string, error) {
 	free, err := available(dir)
 	if err != nil {
 		return "", err
@@ -150,24 +156,27 @@ func (o offer) download(ctx context.Context, dir *os.Root, body io.Reader) (stri
 	if err := managed.Verify(dir); err != nil {
 		return "", err
 	}
+	if err := s.check(); err != nil {
+		return "", err
+	}
 	tmp := "." + rand.Text() + ".part"
-	if err := o.write(dir, tmp, body); err != nil {
+	if err := o.write(ctx, dir, tmp, body); err != nil {
 		return "", err
 	}
 	defer dir.Remove(tmp)
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	if found, err := o.existing(dir); found || err != nil {
+	if found, err := o.existing(ctx, dir); found || err != nil {
 		return Present, err
 	}
 	if err := managed.Verify(dir); err != nil {
 		return "", err
 	}
-	if err := o.publish(dir, tmp); err != nil {
+	if err := s.check(); err != nil {
 		return "", err
 	}
-	return Verified, o.check(dir, o.name())
+	if err := o.publish(ctx, dir, tmp); err != nil {
+		return "", err
+	}
+	return Verified, o.check(ctx, dir, o.name())
 }
 
 // Allow space for the exclusive copy on older FAT filesystems and metadata.
@@ -178,17 +187,29 @@ func (o offer) checkSpace(free uint64) error {
 	return nil
 }
 
-func (o offer) write(dir *os.Root, name string, src io.Reader) (err error) {
+func (o offer) write(ctx context.Context, dir *os.Root, name string, src io.Reader) (err error) {
+	if err := context.Cause(ctx); err != nil {
+		return err
+	}
 	f, err := dir.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
 	if err != nil {
 		return err
 	}
+	created, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return err
+	}
 	defer func() {
+		// The FAT fallback can be writing the final filename. Never unlink
+		// another file that took its place during the interrupted copy.
 		if err != nil {
-			dir.Remove(name)
+			if current, e := dir.Lstat(name); e == nil && os.SameFile(created, current) {
+				dir.Remove(name)
+			}
 		}
 	}()
-	n, err := io.Copy(f, io.LimitReader(src, o.size+1))
+	n, err := io.Copy(f, io.LimitReader(sessionReader{ctx, src}, o.size+1))
 	if err == nil && n != o.size {
 		err = errors.New("wrong download size")
 	}
@@ -202,5 +223,26 @@ func (o offer) write(dir *os.Root, name string, src io.Reader) (err error) {
 	if closeErr != nil {
 		return closeErr
 	}
-	return o.check(dir, name)
+	return o.check(ctx, dir, name)
+}
+
+// Stop long local copies and digest checks when the session monitor
+// cancels the network request. This includes the Linux FAT fallback.
+type sessionReader struct {
+	ctx context.Context
+	src io.Reader
+}
+
+func (r sessionReader) Read(b []byte) (int, error) {
+	if err := context.Cause(r.ctx); err != nil {
+		return 0, err
+	}
+	n, err := r.src.Read(b)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return 0, err
+	}
+	if cause := context.Cause(r.ctx); cause != nil {
+		return 0, cause
+	}
+	return n, err
 }

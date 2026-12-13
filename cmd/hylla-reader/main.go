@@ -77,6 +77,12 @@ func message(err error) string {
 		return "Pairing data is missing or invalid. Pair the Kobo again by USB."
 	case errors.Is(err, wifi.ErrAccess):
 		return "Hylla refused access. Pair the Kobo again by USB."
+	case errors.Is(err, wifi.ErrUSB):
+		return "Disconnect USB. Sync again on battery power."
+	case errors.Is(err, wifi.ErrSleep):
+		return "Sync stopped during sleep. Sync again while the Kobo is awake."
+	case errors.Is(err, wifi.ErrStorage):
+		return "Cannot verify Kobo storage. Disconnect USB and check the reader."
 	case errors.Is(err, wifi.ErrScan):
 		return "Cannot read the Hylla folder. Check the folder and its marker by USB."
 	case errors.As(err, &cert):

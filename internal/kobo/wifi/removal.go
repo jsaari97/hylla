@@ -54,7 +54,12 @@ func (p Pairing) SyncSample(ctx context.Context, mount string) (string, error) {
 	if dec.Decode(&cmd) != nil || dec.Decode(new(any)) != io.EOF || cmd.ID != SampleID || cmd.Size <= 0 || cmd.Size > 1<<20 || cmd.Receipt == "" {
 		return "", errors.New("invalid sample removal")
 	}
-	result, err := p.remove(ctx, mount, cmd, managed.KEPUBSuffix)
+	dir, err := openBooks(mount)
+	if err != nil {
+		return "", err
+	}
+	defer dir.Close()
+	result, err := (session{p, ctx.Err}).remove(ctx, dir, cmd, managed.KEPUBSuffix)
 	if err != nil {
 		return "", err
 	}
@@ -64,30 +69,29 @@ func (p Pairing) SyncSample(ctx context.Context, mount string) (string, error) {
 	return result, nil
 }
 
-func (p Pairing) remove(ctx context.Context, mount string, cmd Removal, suffix string) (string, error) {
-	root, err := os.OpenRoot(mount)
+func (s session) remove(ctx context.Context, dir *os.Root, cmd Removal, expectedSuffix string) (string, error) {
+	suffix, err := bookSuffix(dir, cmd.ID)
 	if err != nil {
 		return "", err
 	}
-	defer root.Close()
-	dir, err := managed.Open(root, false)
-	if err != nil {
-		return "", err
-	}
-	defer dir.Close()
-	o := offer{cmd.Size, cmd.Digest, cmd.ID, suffix}
-	before, err := dir.Lstat(o.name())
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", err
-	}
-	found, err := o.existing(dir)
-	if err != nil {
-		return "", err
-	}
-	if !found {
+	if suffix == "" {
 		return Absent, nil
 	}
-	if before == nil || !before.Mode().IsRegular() || !hmac.Equal([]byte(cmd.Receipt), []byte(p.receipt(before, o))) {
+	if expectedSuffix != "" && suffix != expectedSuffix {
+		return "", errors.New("unexpected book format")
+	}
+	if suffix != managed.KEPUBSuffix && suffix != ".pdf" {
+		return "", errors.New("cannot remove a legacy EPUB")
+	}
+	o := offer{cmd.Size, cmd.Digest, cmd.ID, suffix}
+	before, err := dir.Lstat(o.name())
+	if err != nil {
+		return "", err
+	}
+	if err := o.check(ctx, dir, o.name()); err != nil {
+		return "", err
+	}
+	if !before.Mode().IsRegular() || !hmac.Equal([]byte(cmd.Receipt), []byte(s.receipt(before, o))) {
 		return "", errors.New("no matching Wi-Fi transfer")
 	}
 	if err := managed.Verify(dir); err != nil {
@@ -97,7 +101,7 @@ func (p Pairing) remove(ctx context.Context, mount string, cmd Removal, suffix s
 	if err != nil || !os.SameFile(before, current) || current.Size() != cmd.Size || !current.ModTime().Equal(before.ModTime()) {
 		return "", errors.New("book changed during verification")
 	}
-	if err := ctx.Err(); err != nil {
+	if err := s.check(); err != nil {
 		return "", err
 	}
 	if err := dir.Remove(o.name()); err != nil {

@@ -19,7 +19,7 @@ func TestStaging(t *testing.T) {
 	}
 	defer dir.Close()
 	for _, body := range []string{"boo", "books", "bad!"} {
-		if err := o.write(dir, ".test.part", strings.NewReader(body)); err == nil {
+		if err := o.write(t.Context(), dir, ".test.part", strings.NewReader(body)); err == nil {
 			t.Fatal("accepted", body)
 		}
 		if _, err := dir.Stat(".test.part"); !os.IsNotExist(err) {
@@ -29,7 +29,7 @@ func TestStaging(t *testing.T) {
 	if err := dir.Symlink("missing", sampleName); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := o.existing(dir); err == nil {
+	if _, err := o.existing(t.Context(), dir); err == nil {
 		t.Fatal("accepted symlink")
 	}
 }

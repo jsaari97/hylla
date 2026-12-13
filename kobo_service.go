@@ -33,6 +33,14 @@ func (service *LibraryService) transferKobo(ctx context.Context, key, id string,
 	if service.current == nil {
 		return errors.New("open a library first")
 	}
+	// Do not write to a mounted reader during a paired request. The
+	// reader also checks its own power and mount state between requests.
+	if s := service.wifi; s != nil {
+		if !s.gate.TryLock() {
+			return errors.New("wait for Kobo Wi-Fi sync to finish before a USB transfer")
+		}
+		defer s.gate.Unlock()
+	}
 	path, err := service.current.BookPath(ctx, id)
 	if err != nil {
 		return err

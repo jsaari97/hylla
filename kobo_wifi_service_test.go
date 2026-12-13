@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -84,6 +85,12 @@ func TestDesktopKoboSession(t *testing.T) {
 	must(os.Mkdir(dir, 0700))
 	must(os.WriteFile(filepath.Join(dir, ".hylla"), []byte("Hylla USB v1"), 0600))
 	syncReader := func() error { _, err := reader.Sync(ctx, root); return err }
+	service.wifi.gate.Lock()
+	blocked := syncReader()
+	service.wifi.gate.Unlock()
+	if !errors.Is(blocked, wifi.ErrInventory) {
+		t.Fatal("Wi-Fi request during USB transfer", blocked)
+	}
 	must(service.DisableKoboWiFi())
 	if syncReader() == nil {
 		t.Fatal("still listening")
@@ -130,6 +137,9 @@ func TestDesktopKoboSession(t *testing.T) {
 	case <-entered:
 	case <-time.After(3 * time.Second):
 		t.Fatal("request did not start")
+	}
+	if err := service.SendToKobo(ctx, "", book); err == nil || !strings.Contains(err.Error(), "Wi-Fi sync") {
+		t.Fatal("USB write not blocked", err)
 	}
 	done := service.wifi.done
 	shutdown := make(chan error, 1)

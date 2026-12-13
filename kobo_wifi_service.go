@@ -60,7 +60,10 @@ func (service *LibraryService) EnableKoboWiFi(ctx context.Context, id string) er
 	handler := syncserver.Handler(peer.Authorize, id, service.current)
 	s.server = &http.Server{
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			s.gate.RLock()
+			if !s.gate.TryRLock() {
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
 			defer s.gate.RUnlock()
 			if s.stopped {
 				w.WriteHeader(http.StatusServiceUnavailable)

@@ -22,7 +22,7 @@ func TestStalledDownload(t *testing.T) {
 	defer cancel()
 	context.AfterFunc(ctx, func() { dst.CloseWithError(context.Canceled) })
 	o := offer{size: 42}
-	err = o.write(dir, ".incomplete", idleReader{src, cancel, 20 * time.Millisecond})
+	err = o.write(ctx, dir, ".incomplete", idleReader{src, cancel, 20 * time.Millisecond})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}

@@ -55,10 +55,13 @@ func (c Command) valid(length int64) bool {
 	return false
 }
 
-func (p Pairing) Sync(ctx context.Context, mount string) (string, error) {
+func (s session) sync(ctx context.Context, mount string) (string, error) {
 	inv, err := Scan(ctx, mount)
 	if err != nil {
 		return "", errors.Join(ErrScan, err)
+	}
+	if err := s.check(); err != nil {
+		return "", err
 	}
 	data, err := json.Marshal(inv)
 	if err != nil {
@@ -66,14 +69,17 @@ func (p Pairing) Sync(ctx context.Context, mount string) (string, error) {
 	}
 	transferCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	resp, err := p.request(transferCtx, http.MethodPost, "/v2/sync", bytes.NewReader(data))
+	resp, err := s.request(transferCtx, http.MethodPost, "/v2/sync", bytes.NewReader(data))
 	if err != nil {
 		return "", err
 	}
 	defer resp.Body.Close()
+	if err := s.check(); err != nil {
+		return "", err
+	}
 	switch resp.StatusCode {
 	case http.StatusNotFound:
-		return "Inventory accepted.", p.Report(ctx, mount)
+		return "Inventory accepted.", s.Report(ctx, mount)
 	case http.StatusNoContent:
 		return "Inventory accepted.", nil
 	case http.StatusOK:
@@ -84,8 +90,11 @@ func (p Pairing) Sync(ctx context.Context, mount string) (string, error) {
 	if json.Unmarshal([]byte(resp.Header.Get("X-Hylla-Command")), &c) != nil || !c.valid(resp.ContentLength) {
 		return "", errors.New("invalid sync command")
 	}
-	status, receipt, opErr := p.apply(transferCtx, mount, c, idleReader{resp.Body, cancel, TransferIdleTimeout})
+	status, receipt, opErr := s.apply(transferCtx, mount, c, idleReader{resp.Body, cancel, TransferIdleTimeout})
 	resp.Body.Close()
+	if err := s.check(); err != nil {
+		return "", err
+	}
 	if opErr != nil {
 		status = "failed"
 		receipt = ""
@@ -98,7 +107,7 @@ func (p Pairing) Sync(ctx context.Context, mount string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := p.sendResult(ctx, data); err != nil {
+	if err := s.sendResult(ctx, data); err != nil {
 		return "", err
 	}
 	if opErr != nil {
@@ -117,9 +126,12 @@ func (p Pairing) Sync(ctx context.Context, mount string) (string, error) {
 }
 
 // A lost acknowledgment can safely repeat the exact report, never the command.
-func (p Pairing) sendResult(ctx context.Context, data []byte) error {
+func (s session) sendResult(ctx context.Context, data []byte) error {
 	for attempt := 0; attempt < 2; attempt++ {
-		ack, err := p.request(ctx, http.MethodPost, "/v2/result", bytes.NewReader(data))
+		if err := s.check(); err != nil {
+			return err
+		}
+		ack, err := s.request(ctx, http.MethodPost, "/v2/result", bytes.NewReader(data))
 		if err != nil {
 			if attempt == 0 && ctx.Err() == nil && !errors.Is(err, ErrAccess) && !errors.Is(err, ErrPairing) {
 				continue
@@ -139,63 +151,42 @@ func (p Pairing) sendResult(ctx context.Context, data []byte) error {
 
 // A scan alone cannot establish Wi-Fi ownership. An interrupted send can
 // confirm identical content, but only a new download can produce a receipt.
-func checkInterrupted(dir *os.Root, c Command) (string, string, error) {
-	suffix := ""
-	for _, ext := range []string{".pdf", managed.KEPUBSuffix, ".epub"} {
-		_, err := dir.Lstat(c.ID + ext)
-		if os.IsNotExist(err) {
-			continue
-		}
-		if err != nil {
-			return "", "", err
-		}
-		if suffix != "" {
-			return "", "", errors.New("conflicting book files")
-		}
-		suffix = ext
+func checkInterrupted(ctx context.Context, dir *os.Root, c Command) (string, string, error) {
+	suffix, err := bookSuffix(dir, c.ID)
+	if err != nil {
+		return "", "", err
 	}
 	if c.Action == "check-remove" && suffix == "" {
 		return "absent", "", nil
 	}
 	if c.Action == "check-send" && (suffix == ".pdf" || suffix == managed.KEPUBSuffix) && c.Size > 0 && c.Size <= 1<<32-1 {
 		o := offer{c.Size, c.Digest, c.ID, suffix}
-		return "present", "", o.check(dir, o.name())
+		return "present", "", o.check(ctx, dir, o.name())
 	}
 	return "", "", ErrInterrupted
 }
 
-func (p Pairing) apply(ctx context.Context, mount string, c Command, body io.Reader) (string, string, error) {
-	root, err := os.OpenRoot(mount)
-	if err != nil {
-		return "", "", err
-	}
-	defer root.Close()
-	dir, err := managed.Open(root, false)
+func (s session) apply(ctx context.Context, mount string, c Command, body io.Reader) (string, string, error) {
+	dir, err := openBooks(mount)
 	if err != nil {
 		return "", "", err
 	}
 	defer dir.Close()
 	if c.Action == "check-remove" || c.Action == "check-send" {
-		return checkInterrupted(dir, c)
+		return checkInterrupted(ctx, dir, c)
 	}
 	if c.Action == "remove" {
-		suffix := managed.KEPUBSuffix
-		if _, err := dir.Lstat(c.ID + ".pdf"); err == nil {
-			suffix = ".pdf"
-		} else if !os.IsNotExist(err) {
-			return "", "", err
-		}
-		result, err := p.remove(ctx, mount, c.Removal, suffix)
+		result, err := s.remove(ctx, dir, c.Removal, "")
 		if result == Absent {
 			return "absent", "", err
 		}
 		return "removed", "", err
 	}
 	o := offer{c.Size, c.Digest, c.ID, c.Suffix}
-	if found, err := o.existing(dir); found || err != nil {
+	if found, err := o.existing(ctx, dir); found || err != nil {
 		return "present", "", err
 	}
-	result, err := o.download(ctx, dir, body)
+	result, err := s.download(ctx, dir, o, body)
 	if err != nil || result != Verified {
 		return "present", "", err
 	}
@@ -203,7 +194,7 @@ func (p Pairing) apply(ctx context.Context, mount string, c Command, body io.Rea
 	if err != nil {
 		return "", "", err
 	}
-	return "verified", p.receipt(info, o), nil
+	return "verified", s.receipt(info, o), nil
 }
 
 // Bound each network read separately. Time spent hashing or writing a
