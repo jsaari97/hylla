@@ -9,7 +9,7 @@ import (
 )
 
 func TestStaging(t *testing.T) {
-	o := offer{size: 4, digest: fmt.Sprintf("%x", sha256.Sum256([]byte("book")))}
+	o := offer{id: SampleID, suffix: ".kepub.epub", size: 4, digest: fmt.Sprintf("%x", sha256.Sum256([]byte("book")))}
 	if o.checkSpace(3) == nil || o.checkSpace(2<<20) != nil {
 		t.Fatal("invalid space check")
 	}

@@ -12,7 +12,7 @@ func (o offer) publish(dir *os.Root, tmp string) error {
 	}
 	defer f.Close()
 	fd := int(f.Fd())
-	err = unix.Renameat2(fd, tmp, fd, sampleName, unix.RENAME_NOREPLACE)
+	err = unix.Renameat2(fd, tmp, fd, o.name(), unix.RENAME_NOREPLACE)
 	switch err {
 	case unix.EINVAL, unix.ENOSYS, unix.EOPNOTSUPP:
 		// Older FAT drivers lack exclusive rename. Copy only the verified file.
@@ -21,7 +21,7 @@ func (o offer) publish(dir *os.Root, tmp string) error {
 			return err
 		}
 		defer src.Close()
-		return o.write(dir, sampleName, src)
+		return o.write(dir, o.name(), src)
 	default:
 		return err
 	}

@@ -1,0 +1,149 @@
+package wifi
+
+import (
+	"bytes"
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+
+	"github.com/jsaari97/hylla/internal/kobo/managed"
+)
+
+// A command carries a canonical book ID, never a path. The response body
+// contains the book bytes only for a send.
+type Command struct {
+	Request int64
+	Action  string
+	Suffix  string
+	Removal
+}
+
+type Result struct {
+	Request int64
+	Status  string
+	Receipt string
+	IDs     []string
+}
+
+func (c Command) valid(length int64) bool {
+	if c.Request <= 0 || !managed.BookFile(c.ID+".epub") || c.Size <= 0 || c.Size > 1<<32-1 {
+		return false
+	}
+	if hash, err := hex.DecodeString(c.Digest); err != nil || len(hash) != 32 {
+		return false
+	}
+	switch c.Action {
+	case "send":
+		return (c.Suffix == managed.KEPUBSuffix || c.Suffix == ".pdf") && length == c.Size && c.Receipt == ""
+	case "remove":
+		receipt, err := hex.DecodeString(c.Receipt)
+		return err == nil && len(receipt) == 32 && length == 0 && c.Suffix == ""
+	}
+	return false
+}
+
+func (p Pairing) Sync(ctx context.Context, mount string) (string, error) {
+	inv, err := Scan(ctx, mount)
+	if err != nil {
+		return "", errors.Join(ErrScan, err)
+	}
+	data, err := json.Marshal(inv)
+	if err != nil {
+		return "", err
+	}
+	resp, err := p.request(ctx, http.MethodPost, "/v2/sync", bytes.NewReader(data))
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusNotFound:
+		return "Inventory accepted.", p.Report(ctx, mount)
+	case http.StatusNoContent:
+		return "Inventory accepted.", nil
+	case http.StatusOK:
+	default:
+		return "", ErrInventory
+	}
+	var c Command
+	if json.Unmarshal([]byte(resp.Header.Get("X-Hylla-Command")), &c) != nil || !c.valid(resp.ContentLength) {
+		return "", errors.New("invalid sync command")
+	}
+	status, receipt, opErr := p.apply(ctx, mount, c, resp)
+	resp.Body.Close()
+	if opErr != nil {
+		status = "failed"
+		receipt = ""
+	}
+	inv, err = Scan(ctx, mount)
+	if err != nil {
+		return "", errors.Join(ErrScan, err)
+	}
+	data, err = json.Marshal(Result{c.Request, status, receipt, inv.IDs})
+	if err != nil {
+		return "", err
+	}
+	ack, err := p.request(ctx, http.MethodPost, "/v2/result", bytes.NewReader(data))
+	if err != nil {
+		return "", err
+	}
+	defer ack.Body.Close()
+	if ack.StatusCode != http.StatusNoContent {
+		return "", ErrInventory
+	}
+	if opErr != nil {
+		return "", opErr
+	}
+	switch status {
+	case "verified":
+		return "Book received. Refresh books.", nil
+	case "removed":
+		return "Book removed. Refresh books.", nil
+	case "absent":
+		return "Book already absent.", nil
+	default:
+		return "Book already present.", nil
+	}
+}
+
+func (p Pairing) apply(ctx context.Context, mount string, c Command, resp *http.Response) (string, string, error) {
+	root, err := os.OpenRoot(mount)
+	if err != nil {
+		return "", "", err
+	}
+	defer root.Close()
+	dir, err := managed.Open(root, false)
+	if err != nil {
+		return "", "", err
+	}
+	defer dir.Close()
+	if c.Action == "remove" {
+		suffix := managed.KEPUBSuffix
+		if _, err := dir.Lstat(c.ID + ".pdf"); err == nil {
+			suffix = ".pdf"
+		} else if !os.IsNotExist(err) {
+			return "", "", err
+		}
+		result, err := p.remove(ctx, mount, c.Removal, suffix)
+		if result == Absent {
+			return "absent", "", err
+		}
+		return "removed", "", err
+	}
+	o := offer{c.Size, c.Digest, c.ID, c.Suffix}
+	if found, err := o.existing(dir); found || err != nil {
+		return "present", "", err
+	}
+	result, err := o.download(ctx, dir, resp.Body)
+	if err != nil || result != Verified {
+		return "present", "", err
+	}
+	info, err := dir.Lstat(o.name())
+	if err != nil {
+		return "", "", err
+	}
+	return "verified", p.receipt(info, o), nil
+}

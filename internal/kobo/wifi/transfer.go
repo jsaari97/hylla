@@ -24,9 +24,12 @@ const (
 )
 
 type offer struct {
-	size   int64
-	digest string
+	size       int64
+	digest     string
+	id, suffix string
 }
+
+func (o offer) name() string { return o.id + o.suffix }
 
 func (p Pairing) ReceiveSample(ctx context.Context, mount string) (string, error) {
 	if _, err := Scan(ctx, mount); err != nil {
@@ -40,7 +43,7 @@ func (p Pairing) ReceiveSample(ctx context.Context, mount string) (string, error
 	if resp.StatusCode == http.StatusNoContent {
 		return Idle, p.Report(ctx, mount)
 	}
-	o := offer{resp.ContentLength, resp.Header.Get("X-Hylla-SHA256")}
+	o := offer{resp.ContentLength, resp.Header.Get("X-Hylla-SHA256"), SampleID, managed.KEPUBSuffix}
 	hash, err := hex.DecodeString(o.digest)
 	if resp.StatusCode != http.StatusOK || o.size <= 0 || o.size > 1<<20 || err != nil || len(hash) != sha256.Size {
 		return "", errors.New("invalid sample offer")
@@ -102,32 +105,28 @@ func (o offer) check(dir *os.Root, name string) error {
 }
 
 func (o offer) existing(dir *os.Root) (bool, error) {
-	for _, ext := range []string{".epub", ".pdf"} {
-		if _, err := dir.Lstat(SampleID + ext); !errors.Is(err, os.ErrNotExist) {
+	for _, ext := range []string{".epub", ".pdf", managed.KEPUBSuffix} {
+		if ext == o.suffix {
+			continue
+		}
+		if _, err := dir.Lstat(o.id + ext); !errors.Is(err, os.ErrNotExist) {
 			if err != nil {
 				return false, err
 			}
-			return false, errors.New("another book has the sample ID")
+			return false, errors.New("another book has this ID")
 		}
 	}
-	if _, err := dir.Lstat(sampleName); errors.Is(err, os.ErrNotExist) {
+	if _, err := dir.Lstat(o.name()); errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	} else if err != nil {
 		return false, err
 	}
-	return true, o.check(dir, sampleName)
+	return true, o.check(dir, o.name())
 }
 
 func (o offer) receive(ctx context.Context, dir *os.Root, p Pairing) (string, error) {
 	if found, err := o.existing(dir); found || err != nil {
 		return Present, err
-	}
-	free, err := available(dir)
-	if err != nil {
-		return "", err
-	}
-	if err := o.checkSpace(free); err != nil {
-		return "", err
 	}
 	resp, err := p.request(ctx, http.MethodGet, "/v1/sample", nil)
 	if err != nil {
@@ -137,11 +136,22 @@ func (o offer) receive(ctx context.Context, dir *os.Root, p Pairing) (string, er
 	if resp.StatusCode != http.StatusOK || resp.ContentLength != o.size {
 		return "", errors.New("unexpected download response")
 	}
+	return o.download(ctx, dir, resp.Body)
+}
+
+func (o offer) download(ctx context.Context, dir *os.Root, body io.Reader) (string, error) {
+	free, err := available(dir)
+	if err != nil {
+		return "", err
+	}
+	if err := o.checkSpace(free); err != nil {
+		return "", err
+	}
 	if err := managed.Verify(dir); err != nil {
 		return "", err
 	}
 	tmp := "." + rand.Text() + ".part"
-	if err := o.write(dir, tmp, resp.Body); err != nil {
+	if err := o.write(dir, tmp, body); err != nil {
 		return "", err
 	}
 	defer dir.Remove(tmp)
@@ -157,7 +167,7 @@ func (o offer) receive(ctx context.Context, dir *os.Root, p Pairing) (string, er
 	if err := o.publish(dir, tmp); err != nil {
 		return "", err
 	}
-	return Verified, o.check(dir, sampleName)
+	return Verified, o.check(dir, o.name())
 }
 
 // Allow space for the exclusive copy on older FAT filesystems and metadata.

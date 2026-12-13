@@ -673,8 +673,9 @@ record progress. Phase 2.1 sample tests passed. Phase 2.2 USB setup,
 pairing, updates and removal passed with an existing NickelMenu installation.
 The new NickelMenu setup command passed tests in temporary folders.
 Phase 2.2 is closed. We did not test this command on a reader without NickelMenu.
-The paired command can save complete inventories with `-library`.
-The database supports transfer receipts. Paired transfers and removals are pending.
+The paired command with `-library` supports inventory, queued transfers,
+removal and cancellation. Local HTTPS tests passed. Desktop integration,
+recovery after a lost reply and hardware tests are pending.
 
 #### Setup and removal
 

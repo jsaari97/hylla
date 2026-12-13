@@ -48,10 +48,7 @@ func run(path, mount string, receive, syncSample bool) (string, error) {
 	if receive {
 		return p.ReceiveSample(ctx, mount)
 	}
-	if err := p.Report(ctx, mount); err != nil {
-		return "", err
-	}
-	return "Inventory accepted.", nil
+	return p.Sync(ctx, mount)
 }
 
 // Keep paths, keys, network addresses and untrusted text out of menu messages.

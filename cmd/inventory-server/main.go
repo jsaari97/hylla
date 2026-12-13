@@ -7,7 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"crypto/tls"
-	"database/sql"
+
 	"encoding/json"
 	"errors"
 	"flag"
@@ -153,14 +153,30 @@ func serve(address, path string, send bool) error {
 
 func logInventory(inv wifi.Inventory) { log.Printf("Managed IDs (%d) %v", len(inv.IDs), inv.IDs) }
 
-func pairedHandler(authorize func(string) bool, id string, db *sql.DB) http.Handler {
-	return newSession(nil).routes(authorize, nil, func(ctx context.Context, inv wifi.Inventory) error {
-		if db == nil {
+func pairedHandler(authorize func(string) bool, id string, lib *library.Library) http.Handler {
+	legacy := newSession(nil).routes(authorize, nil, func(ctx context.Context, inv wifi.Inventory) error {
+		if lib == nil {
 			logInventory(inv)
 			return nil
 		}
-		return storage.SaveKoboInventory(ctx, db, id, inv.IDs)
+		return storage.SaveKoboInventory(ctx, lib.DB, id, inv.IDs)
 	})
+	if lib == nil {
+		return legacy
+	}
+	server := &queueServer{lib: lib, pair: id}
+	mux := http.NewServeMux()
+	mux.Handle("/", legacy)
+	for path, fn := range map[string]http.HandlerFunc{"POST /v2/sync": server.sync, "POST /v2/result": server.result} {
+		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+			if !authorize(r.Header.Get("Authorization")) {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			fn(w, r)
+		})
+	}
+	return mux
 }
 
 func servePaired(id, root string) error {
@@ -177,16 +193,16 @@ func servePaired(id, root string) error {
 		return err
 	}
 	defer listener.Close()
-	var db *sql.DB
+	var lib *library.Library
 	if root != "" {
-		lib, err := library.Open(context.Background(), root)
+		lib, err = library.Open(context.Background(), root)
 		if err != nil {
 			return err
 		}
 		defer lib.Close()
-		db = lib.DB
+		go queueInput(lib, id, os.Stdin)
 	}
-	return listen(listener, server.Certificate, pairedHandler(server.Authorize, id, db))
+	return listen(listener, server.Certificate, pairedHandler(server.Authorize, id, lib))
 }
 
 func listen(listener net.Listener, cert tls.Certificate, handler http.Handler) error {
@@ -205,7 +221,7 @@ func main() {
 	path := flag.String("pairing", "", "new test pairing file outside the repository")
 	send := flag.Bool("send-sample", false, "offer Hylla Transfer 2.1 once")
 	paired := flag.String("paired", "", "use an existing USB pairing ID for inventory")
-	root := flag.String("library", "", "open this Hylla library to save paired inventories")
+	root := flag.String("library", "", "open this Hylla library for paired sync")
 	flag.Parse()
 	if flag.NArg() != 0 || (*root != "" && *paired == "") {
 		log.Fatal("use -library with -paired")

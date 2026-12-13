@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -90,26 +91,30 @@ func TestTags(t *testing.T) {
 	}
 }
 
-func TestTagMigration(t *testing.T) {
-	testLibraryMigration(t, "DROP TABLE kobo_requests; DROP TABLE book_tags; DROP TABLE tags; PRAGMA user_version=1")
+func TestLibraryMigration(t *testing.T) {
+	for version := 1; version <= 4; version++ {
+		t.Run(fmt.Sprintf("from-%d", version), func(t *testing.T) { testLibraryMigration(t, version) })
+	}
 }
 
-func TestKoboMigration(t *testing.T) {
-	testLibraryMigration(t, "DROP TABLE kobo_requests; PRAGMA user_version=2")
-}
-
-func TestKoboInventoryMigration(t *testing.T) {
-	testLibraryMigration(t, "ALTER TABLE kobo_requests DROP COLUMN size; ALTER TABLE kobo_requests DROP COLUMN digest; PRAGMA user_version=3")
-}
-
-func testLibraryMigration(t *testing.T, downgrade string) {
+func testLibraryMigration(t *testing.T, version int) {
 	ctx := context.Background()
 	lib := newImportLibrary(t)
 	imported, err := lib.Import(ctx, sourceFile(t, "original.epub", testEPUB(t, "Original")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := lib.DB.Exec("DROP TABLE kobo_transfers; DROP TABLE kobo_inventory; DROP TABLE kobo_scans; " + downgrade); err != nil {
+	downgrade := "DROP TABLE kobo_results; "
+	if version < 4 {
+		downgrade += "DROP TABLE kobo_transfers; DROP TABLE kobo_inventory; DROP TABLE kobo_scans; ALTER TABLE kobo_requests DROP COLUMN size; ALTER TABLE kobo_requests DROP COLUMN digest; "
+	}
+	if version < 3 {
+		downgrade += "DROP TABLE kobo_requests; "
+	}
+	if version < 2 {
+		downgrade += "DROP TABLE book_tags; DROP TABLE tags; "
+	}
+	if _, err := lib.DB.Exec(downgrade + fmt.Sprintf("PRAGMA user_version=%d", version)); err != nil {
 		t.Fatal(err)
 	}
 	if err := lib.Close(); err != nil {
@@ -120,7 +125,7 @@ func testLibraryMigration(t *testing.T, downgrade string) {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
-	assertSchemaVersion(t, ctx, reopened, 4)
+	assertSchemaVersion(t, ctx, reopened, 5)
 	stored, err := reopened.Books(ctx)
 	if err != nil || len(stored) != 1 || stored[0].ID != imported.Book.ID || len(stored[0].Tags) != 0 {
 		t.Fatalf("migration: %v %v", stored, err)

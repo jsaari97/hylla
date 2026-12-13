@@ -43,7 +43,7 @@ func TestPersistentPairing(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer lib.Close()
-	h := pairedHandler(server.Authorize, id, lib.DB)
+	h := pairedHandler(server.Authorize, id, lib)
 	https := http.Server{Handler: h, TLSConfig: &tls.Config{Certificates: []tls.Certificate{server.Certificate}}}
 	defer https.Close()
 	go https.ServeTLS(listener, "", "")

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -63,7 +64,7 @@ func LastKoboInventory(ctx context.Context, db *sql.DB, pair string) (KoboInvent
 
 // SaveKoboInventory accepts only complete scans from the authenticated reader.
 func SaveKoboInventory(ctx context.Context, db *sql.DB, pair string, ids []string) error {
-	return saveScan(ctx, db, pair, ids, 0, "")
+	return saveScan(ctx, db, pair, ids, 0, "", "")
 }
 
 // ConfirmKoboSend is for a verified new transfer only. The reader's receipt
@@ -72,10 +73,21 @@ func ConfirmKoboSend(ctx context.Context, db *sql.DB, pair string, ids []string,
 	if request <= 0 || !validHash(receipt) {
 		return errors.New("invalid Kobo transfer confirmation")
 	}
-	return saveScan(ctx, db, pair, ids, request, receipt)
+	return saveScan(ctx, db, pair, ids, request, "verified", receipt)
 }
 
-func saveScan(ctx context.Context, db *sql.DB, pair string, ids []string, request int64, receipt string) error {
+// FinishKoboRequest commits the result and the complete follow-up scan together.
+func FinishKoboRequest(ctx context.Context, db *sql.DB, pair string, ids []string, request int64, status, receipt string) error {
+	if status == "verified" {
+		return ConfirmKoboSend(ctx, db, pair, ids, request, receipt)
+	}
+	if request <= 0 || receipt != "" {
+		return errors.New("invalid Kobo result")
+	}
+	return saveScan(ctx, db, pair, ids, request, status, "")
+}
+
+func saveScan(ctx context.Context, db *sql.DB, pair string, ids []string, request int64, status, receipt string) error {
 	parsed, err := uuid.Parse(pair)
 	if err != nil || parsed.String() != pair || ids == nil {
 		return errors.New("invalid Kobo scan")
@@ -104,13 +116,26 @@ func saveScan(ctx context.Context, db *sql.DB, pair string, ids []string, reques
 			return err
 		}
 	}
+	// A pending removal is already satisfied if the complete scan shows
+	// the owned file disappeared. Never send a delete for a later replacement.
+	if _, err := tx.ExecContext(ctx, `INSERT INTO kobo_results(request_id,pairing_id,book_id,action,status,completed_at)
+ SELECT id,pairing_id,book_id,action,'absent',? FROM kobo_requests
+ JOIN kobo_transfers USING(pairing_id,book_id)
+ WHERE pairing_id=? AND action='remove' AND state='pending'
+ AND book_id NOT IN (SELECT book_id FROM kobo_inventory WHERE pairing_id=?)`, time.Now().UnixNano(), pair, pair); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM kobo_requests WHERE pairing_id=? AND state='pending' AND action='remove'
+ AND id IN (SELECT request_id FROM kobo_results WHERE pairing_id=? AND status='absent')`, pair, pair); err != nil {
+		return err
+	}
 	// Losing sight of a file invalidates its receipt. A later USB copy with
 	// the same ID cannot inherit ownership.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM kobo_transfers WHERE pairing_id=?
  AND book_id NOT IN (SELECT book_id FROM kobo_inventory WHERE pairing_id=?)`, pair, pair); err != nil {
 		return err
 	}
-	if request != 0 {
+	if status == "verified" {
 		var confirmed int64
 		err := tx.QueryRowContext(ctx, `INSERT INTO kobo_transfers(pairing_id,book_id,request_id,size,digest,receipt)
  SELECT pairing_id,book_id,id,size,digest,? FROM kobo_requests JOIN kobo_inventory USING(pairing_id,book_id)
@@ -119,7 +144,28 @@ func saveScan(ctx context.Context, db *sql.DB, pair string, ids []string, reques
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM kobo_requests WHERE id=?", confirmed); err != nil {
+	}
+	if request != 0 {
+		// A receipt cannot finish a removal, and an absent book cannot confirm a send.
+		var action, book string
+		if err := tx.QueryRowContext(ctx, "DELETE FROM kobo_requests WHERE pairing_id=? AND id=? AND state='accepted' RETURNING action,book_id", pair, request).Scan(&action, &book); err != nil {
+			return err
+		}
+		present := slices.Contains(ids, book)
+		switch status {
+		case "verified", "present":
+			if action != "send" || !present {
+				return errors.New("inconsistent Kobo send result")
+			}
+		case "removed", "absent":
+			if action != "remove" || present {
+				return errors.New("inconsistent Kobo removal result")
+			}
+		case "failed":
+		default:
+			return errors.New("unknown Kobo result")
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO kobo_results(request_id,pairing_id,book_id,action,status,completed_at) VALUES(?,?,?,?,?,?)", request, pair, book, action, status, time.Now().UnixNano()); err != nil {
 			return err
 		}
 	}

@@ -12,5 +12,5 @@ func (o offer) publish(dir *os.Root, tmp string) error {
 	}
 	defer f.Close()
 	fd := int(f.Fd())
-	return unix.RenameatxNp(fd, tmp, fd, sampleName, unix.RENAME_EXCL)
+	return unix.RenameatxNp(fd, tmp, fd, o.name(), unix.RENAME_EXCL)
 }

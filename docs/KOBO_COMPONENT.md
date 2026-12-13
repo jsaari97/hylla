@@ -16,10 +16,10 @@ dependencies for files in the Hylla folder.
 
 **Phase 2.2 is closed. Phase 2.3 is in progress.**
 
-SQLite schema 4 stores requests, complete inventories and Wi-Fi transfer
-receipts per library and pairing. The paired server can save inventories.
-Next, connect the queue to the reader protocol. Record operation results
-and reconcile unconfirmed requests before retrying.
+SQLite schema 5 stores requests, complete inventories, Wi-Fi receipts
+and results per library and pairing. The paired test server can send
+and remove library books. Next, reconcile unconfirmed requests before
+retrying. Never repeat an unconfirmed removal automatically.
 
 The manual NickelMenu installation passed on the only available Kobo.
 The new [USB setup command](#first-installation-without-nickelmenu)
@@ -42,7 +42,7 @@ test on hardware as a test limitation. Keep NickelMenu on this reader.
 ### Remaining phases
 
 - **2.3 Sync management.** Connect the paired server to the desktop
-  library session. Add send and removal operations, results and retries.
+  library session. Add recovery for interrupted operations and retries.
   The sample server still keeps its separate test requests in memory.
 - **2.4 Reliability.** Support transfers beyond the menu timeout. Test
   interrupted transfers, lost replies, low storage, sleep, unavailable
@@ -53,7 +53,7 @@ test on hardware as a test limitation. Keep NickelMenu on this reader.
 - **Phase 3.** Add desktop controls for setup, sync, disabling Wi-Fi,
   revocation and removal. See the [project specification](PROJECT_SPECS.md#wi-fi-support).
 
-## Phase 2.3 — Persistent inventory and ownership
+## Phase 2.3 — Paired library sync
 
 Close the library in the desktop app before the test. The server needs
 exclusive access. Set `id` to the USB pairing ID and `root` to the library
@@ -63,7 +63,23 @@ folder. Start the server on the Mac.
 go run ./cmd/inventory-server -paired "$id" -library "$root"
 ```
 
-Select **Sync with Hylla** on the Kobo. The server acknowledges the scan
+Use the current ARMv7 reader build. Older builds report inventory only.
+Enter a command in the server terminal.
+
+| Command | Action |
+| --- | --- |
+| `books` | Show book IDs and titles in the library. |
+| `send BOOK_ID` | Queue an EPUB or PDF. The Mac converts an EPUB to KEPUB. |
+| `remove BOOK_ID` | Queue removal of a verified Wi-Fi copy. |
+| `list` | Show request IDs, book IDs and request states. |
+| `cancel REQUEST_ID` | Cancel a pending request. |
+
+Select **Sync with Hylla** on the Kobo. Each session processes at most
+one request. Select **Refresh books** after a change. The reader has
+seven seconds to complete the session. If the reply is lost, the request
+can stay in the accepted state. The server does not issue it again.
+
+The server acknowledges the scan
 after SQLite saves the IDs and the scan time. An empty list means the
 scan found no managed books. An invalid report or a failed save leaves
 the previous inventory in place. Without `-library`, the server only logs
@@ -74,7 +90,14 @@ send request, the size and SHA-256 digest from the offer, a receipt from
 the reader and the book ID in the same scan. If a later scan omits the
 book, the database discards its receipt. A removal requires a separate
 request and the stored proof. The reader must verify the actual file
-before deletion. The paired server does not yet send or remove books.
+before deletion. The reader compares the digest and a receipt that
+includes the file name, size, inode and modification time. The server
+saves the result and the new inventory in one transaction.
+
+**Local HTTPS tests passed** with temporary libraries and reader folders.
+Tests covered EPUB conversion, PDF transfer, removal, cancellation, an
+invalid key, manual deletion, USB copies and changed or replaced files.
+The new protocol still needs a hardware test.
 
 ## Phase 2.1 — inventory and sample transfer
 

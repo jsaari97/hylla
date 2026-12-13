@@ -29,7 +29,7 @@ type Removal struct {
 // with identical bytes but a different inode or timestamp must also fail.
 func (p Pairing) receipt(info os.FileInfo, o offer) string {
 	mac := hmac.New(sha256.New, []byte(p.Key))
-	fmt.Fprintf(mac, "%s/%d/%s/%d/%d", SampleID, o.size, o.digest, inode(info), info.ModTime().UnixNano())
+	fmt.Fprintf(mac, "%s/%d/%s/%d/%d", o.name(), o.size, o.digest, inode(info), info.ModTime().UnixNano())
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
@@ -54,7 +54,7 @@ func (p Pairing) SyncSample(ctx context.Context, mount string) (string, error) {
 	if dec.Decode(&cmd) != nil || dec.Decode(new(any)) != io.EOF || cmd.ID != SampleID || cmd.Size <= 0 || cmd.Size > 1<<20 || cmd.Receipt == "" {
 		return "", errors.New("invalid sample removal")
 	}
-	result, err := p.remove(ctx, mount, cmd)
+	result, err := p.remove(ctx, mount, cmd, managed.KEPUBSuffix)
 	if err != nil {
 		return "", err
 	}
@@ -64,7 +64,7 @@ func (p Pairing) SyncSample(ctx context.Context, mount string) (string, error) {
 	return result, nil
 }
 
-func (p Pairing) remove(ctx context.Context, mount string, cmd Removal) (string, error) {
+func (p Pairing) remove(ctx context.Context, mount string, cmd Removal, suffix string) (string, error) {
 	root, err := os.OpenRoot(mount)
 	if err != nil {
 		return "", err
@@ -75,8 +75,8 @@ func (p Pairing) remove(ctx context.Context, mount string, cmd Removal) (string,
 		return "", err
 	}
 	defer dir.Close()
-	o := offer{cmd.Size, cmd.Digest}
-	before, err := dir.Lstat(sampleName)
+	o := offer{cmd.Size, cmd.Digest, cmd.ID, suffix}
+	before, err := dir.Lstat(o.name())
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
@@ -93,14 +93,14 @@ func (p Pairing) remove(ctx context.Context, mount string, cmd Removal) (string,
 	if err := managed.Verify(dir); err != nil {
 		return "", err
 	}
-	current, err := dir.Lstat(sampleName)
+	current, err := dir.Lstat(o.name())
 	if err != nil || !os.SameFile(before, current) || current.Size() != cmd.Size || !current.ModTime().Equal(before.ModTime()) {
-		return "", errors.New("sample changed during verification")
+		return "", errors.New("book changed during verification")
 	}
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	if err := dir.Remove(sampleName); err != nil {
+	if err := dir.Remove(o.name()); err != nil {
 		return "", err
 	}
 	return Removed, nil
