@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 type LibraryService struct {
 	mu           sync.Mutex
 	current      *library.Library
+	wifi         *koboSession
 	configPath   string
 	startupError error
 }
@@ -147,7 +149,10 @@ func (service *LibraryService) ServiceShutdown() error {
 		return nil
 	}
 
-	return service.current.Close()
+	err := service.stopKoboWiFi()
+	lib := service.current
+	service.current = nil
+	return errors.Join(err, lib.Close())
 }
 
 func (service *LibraryService) GetLibrary(ctx context.Context) (LibraryView, error) {

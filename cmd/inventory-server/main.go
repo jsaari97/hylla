@@ -22,9 +22,9 @@ import (
 	"uuid"
 
 	"github.com/jsaari97/hylla/internal/kobo/pairing"
+	"github.com/jsaari97/hylla/internal/kobo/syncserver"
 	"github.com/jsaari97/hylla/internal/kobo/wifi"
 	"github.com/jsaari97/hylla/internal/library"
-	"github.com/jsaari97/hylla/internal/storage"
 )
 
 func receiver(key string, sample []byte, report func(wifi.Inventory)) http.Handler {
@@ -154,29 +154,10 @@ func serve(address, path string, send bool) error {
 func logInventory(inv wifi.Inventory) { log.Printf("Managed IDs (%d) %v", len(inv.IDs), inv.IDs) }
 
 func pairedHandler(authorize func(string) bool, id string, lib *library.Library) http.Handler {
-	legacy := newSession(nil).routes(authorize, nil, func(ctx context.Context, inv wifi.Inventory) error {
-		if lib == nil {
-			logInventory(inv)
-			return nil
-		}
-		return storage.SaveKoboInventory(ctx, lib.DB, id, inv.IDs)
-	})
-	if lib == nil {
-		return legacy
+	if lib != nil {
+		return syncserver.Handler(authorize, id, lib)
 	}
-	server := &queueServer{lib: lib, pair: id}
-	mux := http.NewServeMux()
-	mux.Handle("/", legacy)
-	for path, fn := range map[string]http.HandlerFunc{"POST /v2/sync": server.sync, "POST /v2/result": server.result} {
-		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
-			if !authorize(r.Header.Get("Authorization")) {
-				w.WriteHeader(http.StatusUnauthorized)
-				return
-			}
-			fn(w, r)
-		})
-	}
-	return mux
+	return newSession(nil).routes(authorize, nil, func(_ context.Context, inv wifi.Inventory) error { logInventory(inv); return nil })
 }
 
 func servePaired(id, root string) error {

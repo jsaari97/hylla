@@ -21,7 +21,17 @@ func main() {
 	path := flag.String("pairing", "", "path to the test pairing file")
 	receive := flag.Bool("receive-sample", false, "accept the phase 2.1 test book")
 	syncSample := flag.Bool("sync-sample", false, "accept an explicit send or removal of the phase 2.1 test book")
+	background := flag.Bool("background", false, "run one paired sync and store its status")
+	status := flag.Bool("status", false, "show the last background sync status")
 	flag.Parse()
+	if (*background || *status) && (*receive || *syncSample || (*background && *status)) {
+		flag.Usage()
+		os.Exit(2)
+	}
+	if *background || *status {
+		fmt.Println(menuSync(*path, *mount, *status))
+		return
+	}
 	result, err := run(*path, *mount, *receive, *syncSample)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, message(err))
@@ -35,12 +45,19 @@ func run(path, mount string, receive, syncSample bool) (string, error) {
 	if err != nil {
 		return "", wifi.ErrPairing
 	}
+	return runPaired(data, mount, receive, syncSample)
+}
+
+func runPaired(data []byte, mount string, receive, syncSample bool) (string, error) {
 	var p wifi.Pairing
 	if json.Unmarshal(data, &p) != nil {
 		return "", wifi.ErrPairing
 	}
-	// Leave time for NickelMenu to display the result before its 9-second timeout.
-	ctx, cancel := context.WithTimeout(context.Background(), 7*time.Second)
+	timeout := wifi.SyncTimeout
+	if receive || syncSample {
+		timeout = 7 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	if syncSample {
 		return p.SyncSample(ctx, mount)

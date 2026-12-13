@@ -76,3 +76,27 @@ func RetryKoboSend(ctx context.Context, db *sql.DB, pair string, failed int64) (
  RETURNING id`, pair, failed).Scan(&id)
 	return id, err
 }
+
+type KoboResult struct {
+	RequestID int64
+	Action    string
+	BookID    string
+	Status    string
+}
+
+func RecentKoboResults(ctx context.Context, db *sql.DB, pair string) ([]KoboResult, error) {
+	rows, err := db.QueryContext(ctx, "SELECT request_id,action,book_id,status FROM kobo_results WHERE pairing_id=? ORDER BY request_id DESC LIMIT 20", pair)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var results []KoboResult
+	for rows.Next() {
+		var result KoboResult
+		if err := rows.Scan(&result.RequestID, &result.Action, &result.BookID, &result.Status); err != nil {
+			return nil, err
+		}
+		results = append(results, result)
+	}
+	return results, rows.Err()
+}

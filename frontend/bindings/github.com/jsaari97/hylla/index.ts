@@ -8,5 +8,6 @@ export {
 
 export type {
     FileImportResult,
+    KoboWiFiStatus,
     LibraryView
 } from "./models.js";

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/netip"
 	"os"
@@ -18,6 +19,12 @@ import (
 	"time"
 
 	"github.com/jsaari97/hylla/internal/kobo/managed"
+)
+
+const (
+	SyncTimeout         = 15 * time.Minute
+	PreparationTimeout  = 2 * time.Minute
+	TransferIdleTimeout = 30 * time.Second
 )
 
 var (
@@ -70,10 +77,16 @@ func (p Pairing) request(ctx context.Context, method, path string, body io.Reade
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(cert)
-	client := http.Client{
-		Transport:     &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}, DisableKeepAlives: true},
-		Timeout:       30 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	transport := &http.Transport{
+		TLSClientConfig: &tls.Config{RootCAs: roots}, DisableKeepAlives: true,
+		DialContext:           (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: PreparationTimeout,
+	}
+	client := http.Client{Transport: transport, Timeout: 30 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if path == "/v2/sync" {
+		client.Timeout = SyncTimeout
 	}
 	req, err := http.NewRequestWithContext(ctx, method, "https://"+p.Address.String()+path, body)
 	if err != nil {

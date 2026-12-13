@@ -6,8 +6,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/jsaari97/hylla/internal/kobo/managed"
 )
@@ -62,7 +64,9 @@ func (p Pairing) Sync(ctx context.Context, mount string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	resp, err := p.request(ctx, http.MethodPost, "/v2/sync", bytes.NewReader(data))
+	transferCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	resp, err := p.request(transferCtx, http.MethodPost, "/v2/sync", bytes.NewReader(data))
 	if err != nil {
 		return "", err
 	}
@@ -80,7 +84,7 @@ func (p Pairing) Sync(ctx context.Context, mount string) (string, error) {
 	if json.Unmarshal([]byte(resp.Header.Get("X-Hylla-Command")), &c) != nil || !c.valid(resp.ContentLength) {
 		return "", errors.New("invalid sync command")
 	}
-	status, receipt, opErr := p.apply(ctx, mount, c, resp)
+	status, receipt, opErr := p.apply(transferCtx, mount, c, idleReader{resp.Body, cancel, TransferIdleTimeout})
 	resp.Body.Close()
 	if opErr != nil {
 		status = "failed"
@@ -160,7 +164,7 @@ func checkInterrupted(dir *os.Root, c Command) (string, string, error) {
 	return "", "", ErrInterrupted
 }
 
-func (p Pairing) apply(ctx context.Context, mount string, c Command, resp *http.Response) (string, string, error) {
+func (p Pairing) apply(ctx context.Context, mount string, c Command, body io.Reader) (string, string, error) {
 	root, err := os.OpenRoot(mount)
 	if err != nil {
 		return "", "", err
@@ -191,7 +195,7 @@ func (p Pairing) apply(ctx context.Context, mount string, c Command, resp *http.
 	if found, err := o.existing(dir); found || err != nil {
 		return "present", "", err
 	}
-	result, err := o.download(ctx, dir, resp.Body)
+	result, err := o.download(ctx, dir, body)
 	if err != nil || result != Verified {
 		return "present", "", err
 	}
@@ -200,4 +204,21 @@ func (p Pairing) apply(ctx context.Context, mount string, c Command, resp *http.
 		return "", "", err
 	}
 	return "verified", p.receipt(info, o), nil
+}
+
+// Bound each network read separately. Time spent hashing or writing a
+// chunk does not use up the next read's idle allowance.
+type idleReader struct {
+	src     io.Reader
+	cancel  context.CancelFunc
+	timeout time.Duration
+}
+
+func (r idleReader) Read(b []byte) (int, error) {
+	timer := time.AfterFunc(r.timeout, r.cancel)
+	n, err := r.src.Read(b)
+	if !timer.Stop() {
+		return n, context.DeadlineExceeded
+	}
+	return n, err
 }

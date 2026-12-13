@@ -124,7 +124,7 @@ func (d *device) update(ctx context.Context, data []byte, address netip.AddrPort
 
 func installedFiles(menu, app *os.Root) ([]byte, []byte, error) {
 	oldMenu, err := readRegular(menu, "hylla", 4096)
-	if err != nil || (string(oldMenu) != legacyMenu && string(oldMenu) != menuText) {
+	if err != nil || (string(oldMenu) != legacyMenu && string(oldMenu) != foregroundMenu && string(oldMenu) != menuText) {
 		return nil, nil, errors.New("the Hylla menu file is missing or modified. Keep the existing file")
 	}
 	oldReader, err := readRegular(app, "reader", 32<<20)

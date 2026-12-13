@@ -30,7 +30,7 @@ func TestUninstall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []string{"normal", "legacy", "extra", "revoked", "menu changed", "reader changed", "pairing changed", "pairing link", "pending", "backup failure", "canceled"} {
+	for _, mode := range []string{"normal", "legacy", "foreground", "extra", "revoked", "menu changed", "reader changed", "pairing changed", "pairing link", "pending", "backup failure", "canceled"} {
 		t.Run(mode, func(t *testing.T) {
 			d := setupFixture(t)
 			menu := makeMenu(t, d)
@@ -76,6 +76,9 @@ func TestUninstall(t *testing.T) {
 			expectFailure := true
 			switch mode {
 			case "normal":
+				expectFailure = false
+			case "foreground":
+				write(t, filepath.Join(menu, "hylla"), foregroundMenu)
 				expectFailure = false
 			case "legacy":
 				write(t, filepath.Join(menu, "hylla"), legacyMenu)

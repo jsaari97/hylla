@@ -26,7 +26,15 @@ menu_item :main :Refresh books :nickel_misc :rescan_books_full
 
 // NickelMenu hides output on nonzero exit. Display the reader's error
 // message while retaining the failing exit status outside NickelMenu.
-const menuText = `menu_item :main :Sync with Hylla :cmd_output :9000:/mnt/onboard/.adds/hylla/reader -pairing /mnt/onboard/.adds/hylla/pairing.json 2>&1 || true
+const foregroundMenu = `menu_item :main :Sync with Hylla :cmd_output :9000:/mnt/onboard/.adds/hylla/reader -pairing /mnt/onboard/.adds/hylla/pairing.json 2>&1 || true
+menu_item :main :Refresh books :nickel_misc :rescan_books_full
+`
+
+// cmd_output cannot wait for a long transfer. Only the status query
+// runs in the foreground. The worker exits after one request.
+const menuText = `menu_item :main :Sync with Hylla :cmd_spawn :quiet:exec /mnt/onboard/.adds/hylla/reader -background -pairing /mnt/onboard/.adds/hylla/pairing.json
+    chain_success :dbg_toast :Check Hylla sync status before you refresh books or connect USB.
+menu_item :main :Hylla sync status :cmd_output :9000:/mnt/onboard/.adds/hylla/reader -status -pairing /mnt/onboard/.adds/hylla/pairing.json 2>&1 || true
 menu_item :main :Refresh books :nickel_misc :rescan_books_full
 `
 

@@ -15,6 +15,7 @@ import (
 	"github.com/jsaari97/hylla/internal/kobo/wifi"
 	"github.com/jsaari97/hylla/internal/library"
 	"github.com/jsaari97/hylla/internal/storage"
+	"github.com/jsaari97/hylla/internal/testbook"
 )
 
 func TestSyncRecovery(t *testing.T) {
@@ -32,7 +33,7 @@ func TestSyncRecovery(t *testing.T) {
 			lib, err := library.Create(ctx, libraryPath)
 			must(err)
 			defer func() { lib.Close() }()
-			data := queuePDF()
+			data := testbook.PDF()
 			src := filepath.Join(root, "book.pdf")
 			must(os.WriteFile(src, data, 0600))
 			imported, err := lib.Import(ctx, src)

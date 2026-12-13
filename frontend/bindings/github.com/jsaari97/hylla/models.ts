@@ -4,6 +4,9 @@
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as books$0 from "./internal/books/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as storage$0 from "./internal/storage/models.js";
 
 export interface FileImportResult {
     "Filename": string;
@@ -11,6 +14,14 @@ export interface FileImportResult {
     "Title": string;
     "Duplicate": boolean;
     "Error": string;
+}
+
+export interface KoboWiFiStatus {
+    "Enabled": boolean;
+    "PairingID": string;
+    "Requests": storage$0.KoboRequest[] | null;
+    "Results": storage$0.KoboResult[] | null;
+    "Inventory": storage$0.KoboInventory;
 }
 
 export interface LibraryView {

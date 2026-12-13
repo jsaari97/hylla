@@ -674,8 +674,10 @@ pairing, updates and removal passed with an existing NickelMenu installation.
 The new NickelMenu setup command passed tests in temporary folders.
 Phase 2.2 is closed. We did not test this command on a reader without NickelMenu.
 The paired command with `-library` supports inventory, queued transfers,
-removal, cancellation and recovery after a lost reply. Local HTTPS tests
-passed. Desktop integration and hardware tests are pending.
+removal, cancellation and recovery after a lost reply. The desktop service
+uses the same code with the open library. Local HTTPS tests passed.
+A 32-second background transfer passed in a local test. Sleep, concurrent
+USB access, hardware tests and desktop controls are pending.
 
 #### Setup and removal
 

@@ -14,12 +14,12 @@ dependencies for files in the Hylla folder.
 
 ## Next session
 
-**Phase 2.2 is closed. Phase 2.3 is in progress.**
+**Phase 2.4 is in progress. Test USB access and sleep during sync next.**
 
 SQLite schema 6 stores requests, complete inventories, Wi-Fi receipts
-and results per library and pairing. The paired test server can send
-and remove library books. The reader checks unconfirmed operations
-without changing files. Next, connect sync to the open desktop library.
+and results per library and pairing. The desktop service and the test
+server use the same paired sync code. The reader checks unconfirmed
+operations without changing files. Paired sync now runs in the background.
 
 The manual NickelMenu installation passed on the only available Kobo.
 The new [USB setup command](#first-installation-without-nickelmenu)
@@ -41,19 +41,72 @@ test on hardware as a test limitation. Keep NickelMenu on this reader.
 
 ### Remaining phases
 
-- **2.3 Sync management.** Connect the paired server to the desktop
-  library session. Keep the command-line tests available.
-  The sample server still keeps its separate test requests in memory.
-- **2.4 Reliability.** Support transfers beyond the menu timeout. Test
-  interrupted transfers, lost replies, low storage, sleep, unavailable
-  computers and concurrent USB access.
+- **2.4 Reliability.** Test long transfers on hardware. Check low storage,
+  sleep, unavailable computers and concurrent USB access.
 - **2.5 Hardware validation.** Repeat the [hardware checklist](#hardware-test-and-recovery-checklist)
   with the production build. Check the exact error messages for Wi-Fi
   loss and revoked access. The automated test verified key rejection.
 - **Phase 3.** Add desktop controls for setup, sync, disabling Wi-Fi,
   revocation and removal. See the [project specification](PROJECT_SPECS.md#wi-fi-support).
 
+## Phase 2.4 — Background sync
+
+Install or update the reader program and the Hylla menu together over USB.
+The installer recognizes both earlier Hylla menu versions. It stops if the
+menu contains other changes. The [NickelMenu action reference](https://github.com/pgaskin/NickelMenu/blob/v0.6.0/res/doc)
+limits the wait for `cmd_output` to less than ten seconds. The new menu
+uses `cmd_spawn` to start one sync in the background.
+
+1. Select **Sync with Hylla** once. The initial message confirms launch only.
+2. Select **Hylla sync status** to check progress or read the last result.
+   Keep the Kobo awake. Do not connect USB or refresh books during sync.
+3. After a successful transfer or removal, select **Refresh books**.
+   If a sync stops before completion, sync again to check the file.
+
+The worker locks a private temporary file for the pairing. A second menu
+request cannot start another transfer while the lock is held. The lock
+expires when the process exits. The file contains a signed status message.
+A restart can clear the message. The Mac keeps the queue and results.
+
+The paired reader allows 15 minutes per session. It allows up to two
+minutes for the Mac to prepare the response. A network read or write
+that stalls for 30 seconds stops the transfer. Each chunk gets a new
+deadline. The phase 2.1 sample commands keep the seven-second limit.
+
+**Local test results.** A simulated HTTPS transfer took 32 seconds.
+The file matched the source. A second request reported the active sync.
+A stalled read left no temporary book file. The menu actions still need
+a test on the Libra H2O. To repeat the slow test, run this command.
+
+```sh
+HYLLA_SLOW_TEST=1 go test -count=1 ./cmd/hylla-reader -run TestMenuTransfer
+```
+
 ## Phase 2.3 — Paired library sync
+
+### Desktop service
+
+Wi-Fi starts disabled. `EnableKoboWiFi` takes one existing pairing ID.
+It requires an open library and uses the address and certificate from the
+Mac pairing record. Each request requires authorization. The listener
+uses the open library database. It does not open a second library.
+
+`QueueKoboWiFi` accepts a pairing ID, a book ID and `send` or `remove`.
+`CancelKoboWiFi` and `RetryKoboWiFi` take the pairing ID and a request ID.
+`GetKoboWiFi` returns the session state, requests, last complete inventory,
+last successful sync time and up to 20 recent results.
+
+`DisableKoboWiFi` stops the listener. Pending requests stay in the library.
+Shutdown stops the listener and waits for active handlers before closing
+the database. The next session requires a new enable command. The desktop
+controls are part of phase 3.
+
+**Desktop service tests passed** with temporary libraries and a local
+HTTPS connection. Tests covered a busy port, send, cancellation, removal,
+revocation, shutdown during a request and isolation between libraries.
+The tests did not change the Kobo.
+
+### Command-line test
 
 Close the library in the desktop app before the test. The server needs
 exclusive access. Set `id` to the USB pairing ID and `root` to the library
@@ -77,8 +130,8 @@ Enter a command in the server terminal.
 | `cancel REQUEST_ID` | Cancel a pending request. |
 
 Select **Sync with Hylla** on the Kobo. Each session processes at most
-one request. Select **Refresh books** after a change. The reader has
-seven seconds to complete the session. If the server does not acknowledge
+one request. Check **Hylla sync status** before you refresh books.
+If the server does not acknowledge
 a result, the reader can repeat the same report once. The server accepts
 an identical report without applying the old inventory a second time.
 
@@ -355,7 +408,8 @@ go run ./cmd/inventory-server -paired "$id"
 
 Eject the Kobo and disconnect USB. Open the Wi-Fi settings on the Kobo.
 Make sure Wi-Fi is on and the Kobo is connected to the same network as
-the Mac. Select **Sync with Hylla**. Expect **Inventory accepted.** The paired test
+the Mac. Select **Sync with Hylla**. Open **Hylla sync status** and
+check for **Inventory accepted.** The paired test
 server accepts inventory only. No book refresh is necessary. Stop the
 server with Ctrl-C. The same pairing works after a server restart.
 
@@ -611,7 +665,8 @@ asynchronous. Use a background command for the transfer. Do not start a
 rescan immediately after starting that command.
 
 The prototype used separate **Hylla - Transfer test** and **Hylla - Refresh books**
-actions. The planned labels are **Sync with Hylla** and **Refresh books**.
+actions. The current menu has **Sync with Hylla**, **Hylla sync status**
+and **Refresh books**.
 Wait for the desktop to confirm transfer completion before import.
 [KoboFileServer](https://github.com/tylpk1216/kobofileserver) uses a similar
 two-action workflow. If one action is essential, evaluate

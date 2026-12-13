@@ -16,6 +16,10 @@ import * as kobo$0 from "./internal/kobo/models.js";
 // @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
+export function CancelKoboWiFi(pair: string, id: number): $CancellablePromise<void> {
+    return $Call.ByID(174052956, pair, id);
+}
+
 export function CreateLibrary(): $CancellablePromise<string> {
     return $Call.ByID(1201938221);
 }
@@ -32,8 +36,16 @@ export function DeleteTag(id: string): $CancellablePromise<void> {
     return $Call.ByID(2175204191, id);
 }
 
+export function DisableKoboWiFi(): $CancellablePromise<void> {
+    return $Call.ByID(1895111526);
+}
+
 export function EjectKobo(key: string): $CancellablePromise<void> {
     return $Call.ByID(3910141830, key);
+}
+
+export function EnableKoboWiFi(id: string): $CancellablePromise<void> {
+    return $Call.ByID(344765885, id);
 }
 
 export function GetCover(id: string): $CancellablePromise<string> {
@@ -42,6 +54,10 @@ export function GetCover(id: string): $CancellablePromise<string> {
 
 export function GetKobo(): $CancellablePromise<kobo$0.Status> {
     return $Call.ByID(1379968487);
+}
+
+export function GetKoboWiFi(): $CancellablePromise<$models.KoboWiFiStatus> {
+    return $Call.ByID(3629635370);
 }
 
 export function GetLibrary(): $CancellablePromise<$models.LibraryView> {
@@ -64,12 +80,20 @@ export function OpenLibrary(): $CancellablePromise<string> {
     return $Call.ByID(2423459937);
 }
 
+export function QueueKoboWiFi(pair: string, book: string, action: string): $CancellablePromise<number> {
+    return $Call.ByID(966755833, pair, book, action);
+}
+
 export function RemoveFromKobo(key: string, id: string): $CancellablePromise<void> {
     return $Call.ByID(683793115, key, id);
 }
 
 export function RenameTag(id: string, name: string): $CancellablePromise<void> {
     return $Call.ByID(1377392408, id, name);
+}
+
+export function RetryKoboWiFi(pair: string, id: number): $CancellablePromise<number> {
+    return $Call.ByID(2798561548, pair, id);
 }
 
 export function SendToKobo(key: string, id: string): $CancellablePromise<void> {
