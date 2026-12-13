@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/url"
 	"path"
-	"strings"
 )
 
 const (
@@ -23,34 +22,11 @@ const (
 
 // Validate reads ZIP entries directly. It never extracts archive paths.
 func Validate(ctx context.Context, file io.ReaderAt, size int64) error {
-	if err := checkDirectory(ctx, file, size); err != nil {
+	archive, entries, err := openArchive(ctx, file, size)
+	if err != nil {
 		return err
 	}
-	archive, err := zip.NewReader(file, size)
-	if err != nil {
-		return fmt.Errorf("open EPUB archive: %w", err)
-	}
-	if len(archive.File) == 0 || len(archive.File) > MaxEntries {
-		return fmt.Errorf("EPUB must contain between 1 and %d entries", MaxEntries)
-	}
-	entries := make(map[string]*zip.File, len(archive.File))
-	var total uint64
 	for _, entry := range archive.File {
-		name := strings.TrimSuffix(entry.Name, "/")
-		if name == "" || path.IsAbs(name) || path.Clean(name) != name || strings.HasPrefix(name, "../") || strings.Contains(name, `\`) {
-			return fmt.Errorf("invalid EPUB entry path")
-		}
-		if _, exists := entries[entry.Name]; exists {
-			return fmt.Errorf("duplicate EPUB entry %q", entry.Name)
-		}
-		entries[entry.Name] = entry
-		if entry.UncompressedSize64 > MaxEntryBytes {
-			return fmt.Errorf("EPUB entry exceeds %d bytes", MaxEntryBytes)
-		}
-		total += entry.UncompressedSize64
-		if total > MaxArchiveBytes {
-			return fmt.Errorf("EPUB exceeds %d uncompressed bytes", MaxArchiveBytes)
-		}
 		if err := checkEntry(ctx, entry); err != nil {
 			return fmt.Errorf("read EPUB entry %q: %w", entry.Name, err)
 		}
@@ -63,22 +39,9 @@ func Validate(ctx context.Context, file io.ReaderAt, size int64) error {
 	if err != nil || string(mimetype) != "application/epub+zip" {
 		return fmt.Errorf("invalid EPUB mimetype")
 	}
-	var container struct {
-		XMLName   xml.Name `xml:"urn:oasis:names:tc:opendocument:xmlns:container container"`
-		Rootfiles []struct {
-			Path      string `xml:"full-path,attr"`
-			MediaType string `xml:"media-type,attr"`
-		} `xml:"rootfiles>rootfile"`
-	}
-	if err := decodeXML(entries["META-INF/container.xml"], &container); err != nil {
-		return fmt.Errorf("read EPUB container: %w", err)
-	}
-	packagePath := ""
-	for _, root := range container.Rootfiles {
-		if root.MediaType == "application/oebps-package+xml" {
-			packagePath = root.Path
-			break
-		}
+	packagePath, err := packageDocumentPath(entries)
+	if err != nil {
+		return err
 	}
 	var pkg struct {
 		XMLName xml.Name `xml:"http://www.idpf.org/2007/opf package"`

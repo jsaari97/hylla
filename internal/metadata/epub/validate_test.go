@@ -128,3 +128,26 @@ func TestRejectsFalseArchiveEntryCount(t *testing.T) {
 		t.Fatal("inconsistent archive count accepted")
 	}
 }
+
+func TestReadersRejectDuplicateEntries(t *testing.T) {
+	entries := validEntries()
+	data := makeArchive(t, append(entries, entries[2]))
+	reader := bytes.NewReader(data)
+	ctx := t.Context()
+
+	validationErr := Validate(ctx, reader, reader.Size())
+	_, metadataErr := ExtractMetadata(ctx, reader, reader.Size())
+	_, coverErr := ExtractCover(ctx, reader, reader.Size())
+	for _, result := range []struct {
+		name string
+		err  error
+	}{
+		{"validation", validationErr},
+		{"metadata", metadataErr},
+		{"cover", coverErr},
+	} {
+		if result.err == nil || !strings.Contains(result.err.Error(), "duplicate EPUB entry") {
+			t.Errorf("%s returned %v", result.name, result.err)
+		}
+	}
+}

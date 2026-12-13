@@ -1,7 +1,6 @@
 package epub
 
 import (
-	"archive/zip"
 	"context"
 	"io"
 	"strings"
@@ -11,32 +10,13 @@ import (
 
 // ExtractMetadata reads package metadata without changing or extracting files.
 func ExtractMetadata(ctx context.Context, file io.ReaderAt, size int64) (books.Metadata, error) {
-	if err := checkDirectory(ctx, file, size); err != nil {
-		return books.Metadata{}, err
-	}
-	archive, err := zip.NewReader(file, size)
+	_, entries, err := openArchive(ctx, file, size)
 	if err != nil {
 		return books.Metadata{}, err
 	}
-	entries := make(map[string]*zip.File, len(archive.File))
-	for _, entry := range archive.File {
-		entries[entry.Name] = entry
-	}
-	var container struct {
-		Roots []struct {
-			Path string `xml:"full-path,attr"`
-			Type string `xml:"media-type,attr"`
-		} `xml:"rootfiles>rootfile"`
-	}
-	if err := decodeXML(entries["META-INF/container.xml"], &container); err != nil {
+	packagePath, err := packageDocumentPath(entries)
+	if err != nil {
 		return books.Metadata{}, err
-	}
-	packagePath := ""
-	for _, root := range container.Roots {
-		if root.Type == "application/oebps-package+xml" {
-			packagePath = root.Path
-			break
-		}
 	}
 	var pkg struct {
 		Metadata struct {

@@ -1,7 +1,6 @@
 package epub
 
 import (
-	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/xml"
@@ -28,32 +27,13 @@ const (
 // cover pages. It reads local archive entries only and returns a safe JPEG.
 // See https://www.w3.org/TR/epub-33/#sec-cover-image.
 func ExtractCover(ctx context.Context, file io.ReaderAt, size int64) ([]byte, error) {
-	if err := checkDirectory(ctx, file, size); err != nil {
-		return nil, err
-	}
-	archive, err := zip.NewReader(file, size)
+	_, entries, err := openArchive(ctx, file, size)
 	if err != nil {
 		return nil, err
 	}
-	entries := make(map[string]*zip.File, len(archive.File))
-	for _, entry := range archive.File {
-		entries[entry.Name] = entry
-	}
-	var container struct {
-		Roots []struct {
-			Path string `xml:"full-path,attr"`
-			Type string `xml:"media-type,attr"`
-		} `xml:"rootfiles>rootfile"`
-	}
-	if err := decodeXML(entries["META-INF/container.xml"], &container); err != nil {
+	packagePath, err := packageDocumentPath(entries)
+	if err != nil {
 		return nil, err
-	}
-	packagePath := ""
-	for _, root := range container.Roots {
-		if root.Type == "application/oebps-package+xml" {
-			packagePath = root.Path
-			break
-		}
 	}
 	var pkg struct {
 		Items []struct {
