@@ -5,6 +5,7 @@
   import { nextMenuItem, popup, type Anchor } from "./popup";
   import { fade } from "svelte/transition";
   import Icon from "./Icon.svelte";
+  import RadioMenuItems from "./RadioMenuItems.svelte";
 
   export let book: Book;
   export let anchor: Anchor;
@@ -122,13 +123,7 @@
       style:width={submenuWidth + "px"} style:top={statusButton.offsetTop - 5 + "px"}
       onpointerenter={() => hover(true)} onpointerleave={() => hover(false)}
       in:fade={enter()} out:fade|global={exit()}>
-      {#each readingStatuses as status (status.value)}
-        <button role="menuitemradio" aria-checked={book.ReadingStatus === status.value}
-          onclick={() => onStatus(status.value)}>
-          <Icon name={status.icon} />{status.label}
-          {#if book.ReadingStatus === status.value}<span><Icon name="check" size={15} /></span>{/if}
-        </button>
-      {/each}
+      <RadioMenuItems options={readingStatuses} value={book.ReadingStatus} onSelect={onStatus} />
     </div>
   {/if}
 </div>
@@ -139,7 +134,7 @@
   .book-popup { position: relative; padding: 5px; }
   .submenu { position: absolute; left: 100%; }
   .submenu.left { left: auto; right: 100%; }
-  button { transition: none; width: 100%; justify-content: flex-start; gap: 10px; padding: 5px 9px; }
+  button, .submenu > :global(button) { transition: none; width: 100%; justify-content: flex-start; gap: 10px; padding: 5px 9px; }
   span { display: flex; margin-left: auto; }
   .arrow { transform: rotate(-90deg); }
   .arrow.left { transform: rotate(90deg); }

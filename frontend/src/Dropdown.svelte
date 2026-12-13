@@ -2,6 +2,7 @@
   import type { ComponentProps } from "svelte";
   import { nextMenuItem, popup, popupMotion } from "./popup";
   import Icon from "./Icon.svelte";
+  import RadioMenuItems from "./RadioMenuItems.svelte";
 
   type Option = {
     value: T;
@@ -69,14 +70,7 @@
   <div class="book-popup menu" role="menu" tabindex="-1"
     in:popupMotion out:popupMotion={{ closing: true }} aria-label={label}
     use:popup={{ trigger, selectedIndex: options.indexOf(current), close: dismiss }} onkeydown={navigate}>
-    {#each options as option (option.value)}
-      <button type="button" role="menuitemradio" aria-checked={option.value === value}
-        tabindex="-1" onclick={() => choose(option.value)}>
-        {#if option.icon}<Icon name={option.icon} size={15} />{/if}
-        <span>{option.label}</span>
-        {#if option.value === value}<Icon name="check" size={15} />{/if}
-      </button>
-    {/each}
+    <RadioMenuItems {options} {value} onSelect={choose} tabindex={-1} />
   </div>
 {/if}
 
@@ -99,6 +93,6 @@
   }
   span { flex: 1; text-align: left; }
   .menu { display: flex; flex-direction: column; width: 156px; padding: 5px; font-size: 12px; }
-  .menu button { width: 100%; padding: 7px 9px; gap: 8px; }
-  .menu button[aria-checked="true"] { font-weight: 600; }
+  .menu > :global(button) { width: 100%; padding: 7px 9px; gap: 8px; }
+  .menu > :global(button[aria-checked="true"]) { font-weight: 600; }
 </style>
