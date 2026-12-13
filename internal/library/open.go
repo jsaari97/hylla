@@ -24,7 +24,7 @@ func Open(ctx context.Context, root string) (*Library, error) {
 		return nil, err
 	}
 
-	databasePath := filepath.Join(absoluteRoot, "library.sqlite")
+	databasePath := filepath.Join(absoluteRoot, databaseName)
 	checkedRoot, err := (&Library{Root: absoluteRoot, lockFile: lockFile}).openManagedRoot()
 	if err != nil {
 		_ = lockFile.Close()
@@ -55,7 +55,7 @@ func Open(ctx context.Context, root string) (*Library, error) {
 		return nil, err
 	}
 	if version > 0 && version < latest {
-		backup := filepath.Join(absoluteRoot, "backups", "before-migration-"+uuid.New().String()+".sqlite")
+		backup := filepath.Join(absoluteRoot, backupsDir, "before-migration-"+uuid.New().String()+".sqlite")
 		if _, err := db.ExecContext(ctx, "VACUUM INTO ?", backup); err != nil {
 			_ = result.Close()
 			return nil, fmt.Errorf("back up library before schema migration: %w", err)

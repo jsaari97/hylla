@@ -36,8 +36,8 @@ func (library *Library) Import(ctx context.Context, source string) (_ ImportResu
 		return ImportResult{}, err
 	}
 
-	extension := strings.ToLower(filepath.Ext(source))
-	if extension != ".epub" && extension != ".pdf" {
+	format := books.BookFormat(strings.TrimPrefix(strings.ToLower(filepath.Ext(source)), "."))
+	if !validBookFormat(format) {
 		return ImportResult{}, fmt.Errorf("select an EPUB or PDF file")
 	}
 	root, err := library.openManagedRoot()
@@ -60,8 +60,8 @@ func (library *Library) Import(ctx context.Context, source string) (_ ImportResu
 	}
 
 	id := uuid.New().String()
-	stagedPath := "tmp/imports/" + id
-	managedPath := "books/" + id + extension
+	stagedPath := importsDir + "/" + id
+	managedPath := bookName(id, format)
 	staged, err := root.OpenFile(stagedPath, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
 	if err != nil {
 		return ImportResult{}, fmt.Errorf("create import file: %w", err)
@@ -78,7 +78,7 @@ func (library *Library) Import(ctx context.Context, source string) (_ ImportResu
 			if cleanupErr := root.Remove(cleanupPath); cleanupErr != nil && !errors.Is(cleanupErr, os.ErrNotExist) {
 				err = errors.Join(err, fmt.Errorf("remove incomplete import: %w", cleanupErr))
 			}
-			if cleanupErr := root.Remove("covers/" + id + ".jpg"); cleanupErr != nil && !errors.Is(cleanupErr, os.ErrNotExist) {
+			if cleanupErr := root.Remove(coverName(id, ".jpg")); cleanupErr != nil && !errors.Is(cleanupErr, os.ErrNotExist) {
 				err = errors.Join(err, fmt.Errorf("remove incomplete cover: %w", cleanupErr))
 			}
 		}
@@ -88,7 +88,7 @@ func (library *Library) Import(ctx context.Context, source string) (_ ImportResu
 	if err != nil {
 		return ImportResult{}, fmt.Errorf("copy book: %w", err)
 	}
-	if extension == ".epub" {
+	if format == books.FormatEPUB {
 		err = epub.Validate(ctx, staged, size)
 	} else {
 		err = pdf.Validate(staged, size)
@@ -122,7 +122,7 @@ func (library *Library) Import(ctx context.Context, source string) (_ ImportResu
 	}
 	managed = true
 	// Cover extraction is optional. A valid book must remain importable.
-	_, _ = extractBookCover(ctx, root, id, books.BookFormat(extension[1:]))
+	_, _ = extractBookCover(ctx, root, id, format)
 	if err := ctx.Err(); err != nil {
 		return ImportResult{}, err
 	}
@@ -132,7 +132,7 @@ func (library *Library) Import(ctx context.Context, source string) (_ ImportResu
 	title := filenameTitle(filename)
 	book := books.Book{
 		ID: id, Title: title, Authors: []books.Author{},
-		Format: books.BookFormat(extension[1:]), OriginalFilename: filename,
+		Format: format, OriginalFilename: filename,
 		FileHash: fileHash, ReadingStatus: books.StatusUnread, CreatedAt: now, UpdatedAt: now,
 	}
 	if metadata, metadataErr := readBookMetadata(ctx, root, book.ID, book.Format); metadataErr == nil {
@@ -167,39 +167,6 @@ func (library *Library) Books(ctx context.Context) ([]books.Book, error) {
 		return nil, err
 	}
 	return library.fillMissingMetadata(ctx, stored)
-}
-
-// openManagedRoot confines all managed file operations to the selected library.
-// Managed directories and files must not be symbolic links.
-func (library *Library) openManagedRoot() (*os.Root, error) {
-	root, err := os.OpenRoot(library.Root)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errLibraryUnavailable, err)
-	}
-	// Verify that this root still contains the lock held by this library.
-	lock, err := library.lockFile.Stat()
-	if err != nil {
-		root.Close()
-		return nil, fmt.Errorf("check library lock: %w", err)
-	}
-	current, err := root.Lstat("library.lock")
-	if err != nil || !os.SameFile(lock, current) {
-		root.Close()
-		return nil, errLibraryUnavailable
-	}
-	for _, name := range []string{"books", "covers", "tmp", "tmp/imports", "tmp/deletions", "tmp/recovery", "backups", "library.json", "library.sqlite"} {
-		info, err := root.Lstat(name)
-		if err != nil || info.Mode()&os.ModeSymlink != 0 || (!info.IsDir() && !info.Mode().IsRegular()) {
-			root.Close()
-			return nil, fmt.Errorf("library path %q is unavailable or unsafe", name)
-		}
-		isFile := name == "library.json" || name == "library.sqlite"
-		if info.IsDir() == isFile {
-			root.Close()
-			return nil, fmt.Errorf("invalid library path %q", name)
-		}
-	}
-	return root, nil
 }
 
 type contextReader struct {

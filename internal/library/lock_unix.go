@@ -11,7 +11,7 @@ import (
 )
 
 func acquireLock(root string) (*os.File, error) {
-	lockFilePath := filepath.Join(root, "library.lock")
+	lockFilePath := filepath.Join(root, lockName)
 	lockFile, err := os.OpenFile(lockFilePath, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open lock file: %w", err)

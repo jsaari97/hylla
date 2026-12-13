@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/jsaari97/hylla/internal/books"
 	"github.com/jsaari97/hylla/internal/storage"
 )
 
@@ -23,7 +22,7 @@ func (library *Library) BookPath(ctx context.Context, id string) (string, error)
 	if err != nil {
 		return "", err
 	}
-	if book.Format != books.FormatEPUB && book.Format != books.FormatPDF {
+	if !validBookFormat(book.Format) {
 		return "", fmt.Errorf("invalid book format")
 	}
 	root, err := library.openManagedRoot()
@@ -31,13 +30,9 @@ func (library *Library) BookPath(ctx context.Context, id string) (string, error)
 		return "", err
 	}
 	defer root.Close()
-	name := "books/" + id + "." + string(book.Format)
-	info, err := root.Lstat(name)
-	if err != nil {
+	name := bookName(id, book.Format)
+	if _, err := statBookFile(root, name); err != nil {
 		return "", fmt.Errorf("locate book: %w", err)
-	}
-	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("book is not a regular file")
 	}
 	return filepath.Join(library.Root, name), nil
 }

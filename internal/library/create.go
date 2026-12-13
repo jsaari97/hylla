@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"uuid"
 
 	"github.com/jsaari97/hylla/internal/storage"
@@ -51,7 +52,7 @@ func Create(ctx context.Context, root string) (_ *Library, err error) {
 		return nil, fmt.Errorf("failed to create library directories: %w", err)
 	}
 
-	databasePath := filepath.Join(absoluteRoot, "library.sqlite")
+	databasePath := filepath.Join(absoluteRoot, databaseName)
 
 	db, err = storage.Open(ctx, databasePath)
 	if err != nil {
@@ -110,18 +111,11 @@ func prepareRoot(root string) (bool, error) {
 }
 
 func createDirectories(root string) error {
-	directories := []string{
-		"books",
-		"covers",
-		"tmp",
-		filepath.Join("tmp", "imports"),
-		filepath.Join("tmp", "deletions"),
-		filepath.Join("tmp", "recovery"),
-		"backups",
-	}
-
-	for _, dir := range directories {
-		path := filepath.Join(root, dir)
+	for _, entry := range managedLayout {
+		if !entry.directory {
+			continue
+		}
+		path := filepath.Join(root, entry.name)
 		if err := os.Mkdir(path, 0o755); err != nil {
 			return fmt.Errorf("failed to create directory %s: %w", path, err)
 		}
@@ -147,7 +141,7 @@ func cleanupFailedCreate(
 		}
 	}
 
-	if err := removeIfExists(filepath.Join(root, "library.json")); err != nil {
+	if err := removeIfExists(filepath.Join(root, manifestName)); err != nil {
 		cleanupErrors = append(
 			cleanupErrors,
 			fmt.Errorf("remove library manifest: %w", err),
@@ -155,10 +149,10 @@ func cleanupFailedCreate(
 	}
 
 	sqliteFiles := []string{
-		filepath.Join(root, "library.sqlite"),
-		filepath.Join(root, "library.sqlite-journal"),
-		filepath.Join(root, "library.sqlite-wal"),
-		filepath.Join(root, "library.sqlite-shm"),
+		filepath.Join(root, databaseName),
+		filepath.Join(root, databaseName+"-journal"),
+		filepath.Join(root, databaseName+"-wal"),
+		filepath.Join(root, databaseName+"-shm"),
 	}
 
 	for _, path := range sqliteFiles {
@@ -170,17 +164,11 @@ func cleanupFailedCreate(
 		}
 	}
 
-	paths := []string{
-		filepath.Join(root, "tmp", "recovery"),
-		filepath.Join(root, "tmp", "deletions"),
-		filepath.Join(root, "tmp", "imports"),
-		filepath.Join(root, "tmp"),
-		filepath.Join(root, "backups"),
-		filepath.Join(root, "covers"),
-		filepath.Join(root, "books"),
-	}
-
-	for _, path := range paths {
+	for _, entry := range slices.Backward(managedLayout[:]) {
+		if !entry.directory {
+			continue
+		}
+		path := filepath.Join(root, entry.name)
 		if err := removeIfExists(path); err != nil {
 			cleanupErrors = append(
 				cleanupErrors,
@@ -197,7 +185,7 @@ func cleanupFailedCreate(
 			)
 		}
 
-		if err := removeIfExists(filepath.Join(root, "library.lock")); err != nil {
+		if err := removeIfExists(filepath.Join(root, lockName)); err != nil {
 			cleanupErrors = append(
 				cleanupErrors,
 				fmt.Errorf("remove library lock: %w", err),

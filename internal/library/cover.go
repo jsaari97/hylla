@@ -37,7 +37,7 @@ func (library *Library) Cover(ctx context.Context, id string) ([]byte, error) {
 		return nil, err
 	}
 	defer root.Close()
-	coverPath := "covers/" + id + ".jpg"
+	coverPath := coverName(id, ".jpg")
 	if info, err := root.Lstat(coverPath); err == nil {
 		if !info.Mode().IsRegular() {
 			return nil, fmt.Errorf("cover is not a regular file")
@@ -61,15 +61,7 @@ func (library *Library) Cover(ctx context.Context, id string) ([]byte, error) {
 }
 
 func extractBookCover(ctx context.Context, root *os.Root, id string, format books.BookFormat) ([]byte, error) {
-	bookPath := "books/" + id + "." + string(format)
-	info, err := root.Lstat(bookPath)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("book is not a regular file")
-	}
-	file, err := root.Open(bookPath)
+	file, size, err := openBookFile(root, id, format)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +69,7 @@ func extractBookCover(ctx context.Context, root *os.Root, id string, format book
 	var data []byte
 	switch format {
 	case books.FormatEPUB:
-		data, err = epub.ExtractCover(ctx, file, info.Size())
+		data, err = epub.ExtractCover(ctx, file, size)
 	case books.FormatPDF:
 		data, err = pdf.RenderCover(ctx, file)
 	default:
@@ -86,7 +78,7 @@ func extractBookCover(ctx context.Context, root *os.Root, id string, format book
 	if err != nil || len(data) == 0 {
 		return nil, err
 	}
-	temporary := "tmp/imports/" + id + ".cover-" + uuid.New().String()
+	temporary := importsDir + "/" + id + ".cover-" + uuid.New().String()
 	output, err := root.OpenFile(temporary, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return nil, err
@@ -106,7 +98,7 @@ func extractBookCover(ctx context.Context, root *os.Root, id string, format book
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := root.Rename(temporary, "covers/"+id+".jpg"); err != nil {
+	if err := root.Rename(temporary, coverName(id, ".jpg")); err != nil {
 		return nil, err
 	}
 	return data, nil

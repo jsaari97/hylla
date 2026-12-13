@@ -12,7 +12,7 @@ import (
 )
 
 func acquireLock(root string) (*os.File, error) {
-	lockPath := filepath.Join(root, "library.lock")
+	lockPath := filepath.Join(root, lockName)
 
 	lockFile, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {

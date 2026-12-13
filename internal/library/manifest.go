@@ -8,7 +8,7 @@ import (
 )
 
 func writeManifest(root string, manifest Manifest) error {
-	finalPath := filepath.Join(root, "library.json")
+	finalPath := filepath.Join(root, manifestName)
 
 	temporaryFile, err := os.CreateTemp(root, ".library.json.*")
 	if err != nil {
@@ -56,7 +56,7 @@ func writeManifest(root string, manifest Manifest) error {
 }
 
 func readManifest(root string) (Manifest, error) {
-	path := filepath.Join(root, "library.json")
+	path := filepath.Join(root, manifestName)
 
 	data, err := os.ReadFile(path)
 	if err != nil {

@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-	"uuid"
 
 	"github.com/jsaari97/hylla/internal/books"
 	"github.com/jsaari97/hylla/internal/metadata/epub"
@@ -38,27 +37,13 @@ func filenameTitle(filename string) string {
 }
 
 func readBookMetadata(ctx context.Context, root *os.Root, id string, format books.BookFormat) (books.Metadata, error) {
-	if _, err := uuid.Parse(id); err != nil {
-		return books.Metadata{}, err
-	}
-	if format != books.FormatEPUB && format != books.FormatPDF {
-		return books.Metadata{}, fmt.Errorf("unsupported metadata format")
-	}
-	name := "books/" + id + "." + string(format)
-	info, err := root.Lstat(name)
-	if err != nil {
-		return books.Metadata{}, err
-	}
-	if !info.Mode().IsRegular() {
-		return books.Metadata{}, fmt.Errorf("book must be a regular file")
-	}
-	file, err := root.Open(name)
+	file, size, err := openBookFile(root, id, format)
 	if err != nil {
 		return books.Metadata{}, err
 	}
 	defer file.Close()
 	if format == books.FormatEPUB {
-		return epub.ExtractMetadata(ctx, file, info.Size())
+		return epub.ExtractMetadata(ctx, file, size)
 	}
 	return pdf.ExtractMetadata(ctx, file)
 }

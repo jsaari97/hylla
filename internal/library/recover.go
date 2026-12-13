@@ -24,7 +24,7 @@ func (library *Library) recoverLibrary(ctx context.Context) error {
 	if err := library.recoverDeletions(ctx, root); err != nil {
 		return fmt.Errorf("recover book deletions: %w", err)
 	}
-	entries, err := regularEntries(root, "tmp/imports")
+	entries, err := regularEntries(root, importsDir)
 	if err != nil {
 		return err
 	}
@@ -32,7 +32,7 @@ func (library *Library) recoverLibrary(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := root.Remove("tmp/imports/" + name); err != nil {
+		if err := root.Remove(importsDir + "/" + name); err != nil {
 			return fmt.Errorf("remove interrupted import: %w", err)
 		}
 	}
@@ -43,12 +43,12 @@ func (library *Library) recoverLibrary(ctx context.Context) error {
 	expected := make(map[string]bool, len(stored))
 	library.missingBooks = make(map[string]books.Book)
 	for _, book := range stored {
-		if _, err := uuid.Parse(book.ID); err != nil || (book.Format != "epub" && book.Format != "pdf") {
+		if _, err := uuid.Parse(book.ID); err != nil || !validBookFormat(book.Format) {
 			return fmt.Errorf("invalid managed book ID or format")
 		}
-		name := book.ID + "." + string(book.Format)
-		expected[name] = true
-		info, err := root.Lstat("books/" + name)
+		name := bookName(book.ID, book.Format)
+		expected[path.Base(name)] = true
+		_, err := statBookFile(root, name)
 		if os.IsNotExist(err) {
 			library.missingBooks[book.ID] = book
 			continue
@@ -56,11 +56,8 @@ func (library *Library) recoverLibrary(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("check book file: %w", err)
 		}
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("book file %q is not a regular file", name)
-		}
 	}
-	entries, err = regularEntries(root, "books")
+	entries, err = regularEntries(root, booksDir)
 	if err != nil {
 		return err
 	}
@@ -71,16 +68,16 @@ func (library *Library) recoverLibrary(ctx context.Context) error {
 		if expected[name] {
 			continue
 		}
-		recoveryDir := "tmp/recovery/" + uuid.New().String()
-		if err := root.Mkdir(recoveryDir, 0o700); err != nil {
+		destination := recoveryDir + "/" + uuid.New().String()
+		if err := root.Mkdir(destination, 0o700); err != nil {
 			return fmt.Errorf("create recovery directory: %w", err)
 		}
-		if err := root.Rename("books/"+name, recoveryDir+"/"+name); err != nil {
+		if err := root.Rename(booksDir+"/"+name, destination+"/"+name); err != nil {
 			return fmt.Errorf("recover untracked book: %w", err)
 		}
 		id := strings.TrimSuffix(name, path.Ext(name))
 		for _, ext := range []string{".jpg", ".png", ".webp"} {
-			cover := "covers/" + id + ext
+			cover := coverName(id, ext)
 			info, err := root.Lstat(cover)
 			if os.IsNotExist(err) {
 				continue
@@ -91,11 +88,11 @@ func (library *Library) recoverLibrary(ctx context.Context) error {
 			if !info.Mode().IsRegular() {
 				return fmt.Errorf("cover %q is not a regular file", cover)
 			}
-			if err := root.Rename(cover, recoveryDir+"/"+id+ext); err != nil {
+			if err := root.Rename(cover, destination+"/"+id+ext); err != nil {
 				return fmt.Errorf("recover book cover: %w", err)
 			}
 		}
-		library.Warnings = append(library.Warnings, "An interrupted import was moved to "+recoveryDir+"/"+name)
+		library.Warnings = append(library.Warnings, "An interrupted import was moved to "+destination+"/"+name)
 	}
 	return nil
 }

@@ -14,7 +14,7 @@ import (
 	"github.com/jsaari97/hylla/internal/storage"
 )
 
-const deletions = "tmp/deletions/"
+const deletions = deletionsDir + "/"
 
 func validBookID(id string) bool {
 	parsed, err := uuid.Parse(id)
@@ -39,7 +39,7 @@ func (library *Library) DeleteBook(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if book.Format != books.FormatEPUB && book.Format != books.FormatPDF {
+	if !validBookFormat(book.Format) {
 		return fmt.Errorf("invalid book format")
 	}
 	if err := root.Mkdir(deletions+id, 0o700); err != nil {
@@ -65,10 +65,10 @@ func stageDeletion(root *os.Root, book books.Book) error {
 	id := book.ID
 	// A missing file must not prevent removal of its catalog entry.
 	for _, source := range []string{
-		"books/" + id + "." + string(book.Format),
-		"covers/" + id + ".jpg",
-		"covers/" + id + ".png",
-		"covers/" + id + ".webp",
+		bookName(id, book.Format),
+		coverName(id, ".jpg"),
+		coverName(id, ".png"),
+		coverName(id, ".webp"),
 	} {
 		info, err := root.Lstat(source)
 		if os.IsNotExist(err) {
@@ -88,7 +88,7 @@ func stageDeletion(root *os.Root, book books.Book) error {
 }
 
 func (library *Library) recoverDeletions(ctx context.Context, root *os.Root) error {
-	entries, err := fs.ReadDir(root.FS(), "tmp/deletions")
+	entries, err := fs.ReadDir(root.FS(), deletionsDir)
 	if err != nil {
 		return err
 	}
@@ -111,7 +111,7 @@ func (library *Library) resolveDeletion(ctx context.Context, root *os.Root, id s
 	if err != nil {
 		return err
 	}
-	if book.Format != books.FormatEPUB && book.Format != books.FormatPDF {
+	if !validBookFormat(book.Format) {
 		return fmt.Errorf("invalid book format")
 	}
 	return finishDeletion(root, id, book.Format)
@@ -137,9 +137,9 @@ func finishDeletion(root *os.Root, id string, restore books.BookFormat) error {
 			if restore != "" && name != id+"."+string(restore) {
 				return fmt.Errorf("unexpected staged book %q", name)
 			}
-			dst = "books/" + name
+			dst = booksDir + "/" + name
 		case id + ".jpg", id + ".png", id + ".webp":
-			dst = "covers/" + name
+			dst = coversDir + "/" + name
 		default:
 			return fmt.Errorf("unexpected file in deletion directory %q", name)
 		}
