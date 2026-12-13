@@ -23,43 +23,75 @@ export function nextMenuItem(key: string, items: HTMLButtonElement[], active: El
 
 export type Anchor = { x: number; y: number; trigger: HTMLElement };
 
-export function popup(node: HTMLElement, { anchor, close }: { anchor: Anchor; close: () => void }) {
-  // Filtering can shorten the list. Keep the search field in place.
-  let top = anchor.y;
+type PopupOptions = { close: () => void } & (
+  | { anchor: Anchor }
+  | { trigger: HTMLElement; selectedIndex: number }
+);
+
+const viewportInset = 8;
+
+export function popup(node: HTMLElement, options: PopupOptions) {
+  const { close } = options;
+  const anchor = "anchor" in options ? options.anchor : undefined;
+  const trigger = "trigger" in options ? options.trigger : options.anchor.trigger;
+  // Filtering can shorten a point-anchored popup. Keep its search field in place.
+  let top = anchor?.y ?? 0;
   function position() {
-    const left = Math.max(8, Math.min(anchor.x, innerWidth - node.offsetWidth - 8));
-    node.style.left = left + "px";
-    top = Math.max(8, Math.min(top, innerHeight - node.offsetHeight - 8));
+    if (anchor) {
+      const left = Math.max(viewportInset, Math.min(anchor.x, innerWidth - node.offsetWidth - viewportInset));
+      top = Math.max(viewportInset, Math.min(top, innerHeight - node.offsetHeight - viewportInset));
+      node.style.left = left + "px";
+      node.style.transformOrigin = `${anchor.x - left}px ${anchor.y - top}px`;
+    } else {
+      const rect = trigger.getBoundingClientRect();
+      const below = rect.bottom + 5;
+      const fitsBelow = below + node.offsetHeight <= innerHeight - viewportInset;
+      top = Math.max(viewportInset, fitsBelow ? below : rect.top - node.offsetHeight - 5);
+      node.style.left = Math.max(viewportInset, rect.right - node.offsetWidth) + "px";
+      node.style.transformOrigin = fitsBelow ? "top right" : "bottom right";
+    }
     node.style.top = top + "px";
-    node.style.transformOrigin = `${anchor.x - left}px ${anchor.y - top}px`;
   }
+
   // Svelte marks the fading surface inert before the next panel takes focus.
   const surface = node.querySelector<HTMLElement>(".book-popup") ?? node;
   function dismiss(event: Event) {
-    if (!surface.inert && !event.composedPath().includes(node)) close();
+    const path = event.composedPath();
+    if (!surface.inert && !path.includes(node) && (anchor || !path.includes(trigger))) close();
   }
   function escape(event: KeyboardEvent) {
     if (!surface.inert && event.key === "Escape" && !event.defaultPrevented) {
       event.preventDefault();
       close();
-      anchor.trigger.focus({ preventScroll: true });
+      trigger.focus({ preventScroll: true });
     }
   }
-  const observer = new ResizeObserver(position);
-  observer.observe(node);
+
   position();
-  (node.querySelector("input") ?? node.querySelector("button"))?.focus({ preventScroll: true });
-  window.addEventListener("keydown", escape);
+  let observer: ResizeObserver | undefined;
+  if ("selectedIndex" in options) {
+    node.querySelectorAll("button")[options.selectedIndex]?.focus({ preventScroll: true });
+    // The shelf and details panel have independent scroll containers.
+    window.addEventListener("scroll", dismiss, true);
+    window.addEventListener("resize", dismiss);
+  } else {
+    observer = new ResizeObserver(position);
+    observer.observe(node);
+    (node.querySelector("input") ?? node.querySelector("button"))?.focus({ preventScroll: true });
+    window.addEventListener("keydown", escape);
+    window.addEventListener("resize", position);
+    window.addEventListener("blur", close);
+  }
   window.addEventListener("pointerdown", dismiss, true);
   window.addEventListener("focusin", dismiss);
-  window.addEventListener("resize", position);
-  window.addEventListener("blur", close);
   return {
     destroy() {
-      observer.disconnect();
+      observer?.disconnect();
       window.removeEventListener("keydown", escape);
       window.removeEventListener("pointerdown", dismiss, true);
       window.removeEventListener("focusin", dismiss);
+      window.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("resize", dismiss);
       window.removeEventListener("resize", position);
       window.removeEventListener("blur", close);
     },

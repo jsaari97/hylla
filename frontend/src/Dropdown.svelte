@@ -1,6 +1,6 @@
 <script lang="ts" generics="T extends string">
   import type { ComponentProps } from "svelte";
-  import { nextMenuItem, popupMotion } from "./popup";
+  import { nextMenuItem, popup, popupMotion } from "./popup";
   import Icon from "./Icon.svelte";
 
   type Option = {
@@ -38,50 +38,22 @@
     }
   }
 
-  // The shelf and the details panel scroll independently.
-  function showMenu(menu: HTMLElement) {
-    const rect = trigger.getBoundingClientRect();
-    const below = rect.bottom + 5;
-    const top = below + menu.offsetHeight <= window.innerHeight - 8
-      ? below : rect.top - menu.offsetHeight - 5;
-    menu.style.top = Math.max(8, top) + "px";
-    menu.style.left = Math.max(8, rect.right - menu.offsetWidth) + "px";
+  function dismiss() {
+    open = false;
+  }
 
-    menu.style.transformOrigin = top === below ? "top right" : "bottom right";
-
-    const items = Array.from(menu.querySelectorAll("button"));
-    items[options.indexOf(current)].focus({ preventScroll: true });
-
-    function dismiss(event: Event) {
-      if (!menu.inert && !event.composedPath().includes(menu) && !event.composedPath().includes(trigger)) open = false;
+  function navigate(event: KeyboardEvent & { currentTarget: HTMLElement }) {
+    const items = Array.from(event.currentTarget.querySelectorAll("button"));
+    const next = nextMenuItem(event.key, items, document.activeElement);
+    if (next) {
+      next.focus();
+      event.preventDefault();
+    } else if (event.key === "Escape") {
+      close();
+      event.preventDefault();
+    } else if (event.key === "Tab") {
+      close();
     }
-    function navigate(event: KeyboardEvent) {
-      const next = nextMenuItem(event.key, items, document.activeElement);
-      if (next) {
-        next.focus();
-        event.preventDefault();
-      } else if (event.key === "Escape") {
-        close();
-        event.preventDefault();
-      } else if (event.key === "Tab") {
-        close();
-      }
-    }
-
-    menu.addEventListener("keydown", navigate);
-    window.addEventListener("pointerdown", dismiss, true);
-    window.addEventListener("focusin", dismiss);
-    window.addEventListener("scroll", dismiss, true);
-    window.addEventListener("resize", dismiss);
-    return {
-      destroy() {
-        menu.removeEventListener("keydown", navigate);
-        window.removeEventListener("pointerdown", dismiss, true);
-        window.removeEventListener("focusin", dismiss);
-        window.removeEventListener("scroll", dismiss, true);
-        window.removeEventListener("resize", dismiss);
-      },
-    };
   }
 </script>
 
@@ -94,8 +66,9 @@
 </button>
 
 {#if open}
-  <div class="book-popup menu" role="menu"
-    in:popupMotion out:popupMotion={{ closing: true }} aria-label={label} use:showMenu>
+  <div class="book-popup menu" role="menu" tabindex="-1"
+    in:popupMotion out:popupMotion={{ closing: true }} aria-label={label}
+    use:popup={{ trigger, selectedIndex: options.indexOf(current), close: dismiss }} onkeydown={navigate}>
     {#each options as option (option.value)}
       <button type="button" role="menuitemradio" aria-checked={option.value === value}
         tabindex="-1" onclick={() => choose(option.value)}>
