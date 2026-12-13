@@ -85,20 +85,27 @@ func (s Store) Create(address netip.AddrPort) (string, wifi.Pairing, error) {
 	if err := os.MkdirAll(s.Directory, 0700); err != nil {
 		return "", p, err
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
+	if err := writeCredentials(path, c); err != nil {
 		return "", p, err
 	}
+	return id, wifi.Pairing{Address: address, Certificate: der, Key: key}, nil
+}
+
+func writeCredentials(path string, c credentials) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".pairing-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
 	err = json.NewEncoder(f).Encode(c)
 	if err == nil {
 		err = f.Sync()
 	}
-	err = errors.Join(err, f.Close())
-	if err != nil {
-		os.Remove(path)
-		return "", p, err
+	if err := errors.Join(err, f.Close()); err != nil {
+		return err
 	}
-	return id, wifi.Pairing{Address: address, Certificate: der, Key: key}, nil
+	// Publish the complete file without replacing an existing record.
+	return os.Link(f.Name(), path)
 }
 
 func (s Store) Revoke(id string) error {
@@ -115,33 +122,49 @@ type Server struct {
 	Authorize   func(string) bool
 }
 
-func (s Store) Load(id string) (Server, error) {
-	return s.load(id, false)
+var errMalformedCredentials = errors.New("invalid pairing file")
+
+func readCredentials(path string) (credentials, os.FileInfo, error) {
+	var c credentials
+	info, err := os.Lstat(path)
+	if err != nil {
+		return c, nil, err
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 16384 {
+		return c, nil, errors.New("unsafe pairing file")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return c, nil, err
+	}
+	if json.Unmarshal(data, &c) != nil {
+		return c, info, errMalformedCredentials
+	}
+	return c, info, nil
 }
 
-func (s Store) load(id string, allowExpired bool) (Server, error) {
+func (c credentials) validate(allowExpired bool) error {
+	if !local(c.Address) || len(c.PrivateKey) != ed25519.PrivateKeySize {
+		return errMalformedCredentials
+	}
+	cert, err := x509.ParseCertificate(c.Certificate)
+	if err != nil || !c.PrivateKey.Public().(ed25519.PublicKey).Equal(cert.PublicKey) || cert.VerifyHostname(c.Address.Addr().String()) != nil || (!allowExpired && time.Now().After(cert.NotAfter)) {
+		return errors.New("invalid or expired pairing certificate")
+	}
+	return nil
+}
+
+func (s Store) Load(id string) (Server, error) {
 	path, err := s.path(id)
 	if err != nil {
 		return Server{}, err
 	}
-	info, err := os.Lstat(path)
+	c, info, err := readCredentials(path)
 	if err != nil {
 		return Server{}, err
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 16384 {
-		return Server{}, errors.New("unsafe pairing file")
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
+	if err := c.validate(false); err != nil {
 		return Server{}, err
-	}
-	var c credentials
-	if json.Unmarshal(data, &c) != nil || !local(c.Address) || len(c.PrivateKey) != ed25519.PrivateKeySize {
-		return Server{}, errors.New("invalid pairing file")
-	}
-	cert, err := x509.ParseCertificate(c.Certificate)
-	if err != nil || !c.PrivateKey.Public().(ed25519.PublicKey).Equal(cert.PublicKey) || cert.VerifyHostname(c.Address.Addr().String()) != nil || (!allowExpired && time.Now().After(cert.NotAfter)) {
-		return Server{}, errors.New("invalid or expired pairing certificate")
 	}
 	return Server{Address: c.Address, Certificate: tls.Certificate{Certificate: [][]byte{c.Certificate}, PrivateKey: c.PrivateKey},
 		Authorize: func(header string) bool {
@@ -165,30 +188,46 @@ func (s Store) MatchingID(p wifi.Pairing) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	hash := sha256.Sum256([]byte("Bearer " + p.Key))
 	var match string
 	for _, entry := range entries {
 		id, ok := strings.CutSuffix(entry.Name(), ".json")
 		if !ok {
 			continue
 		}
-		if _, err := s.path(id); err != nil {
+		path, err := s.path(id)
+		if err != nil {
 			continue
 		}
-		server, err := s.load(id, true)
+		c, info, err := readCredentials(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil && !errors.Is(err, errMalformedCredentials) {
+			return "", err
+		}
+		matchesKey := subtle.ConstantTimeCompare(hash[:], c.Authorization[:]) == 1
+		matchesCert := len(p.Certificate) != 0 && bytes.Equal(c.Certificate, p.Certificate)
+		if !matchesKey && !matchesCert {
+			continue
+		}
 		if err != nil {
 			return "", err
 		}
-		matchesKey := server.Authorize("Bearer " + p.Key)
-		matchesCert := bytes.Equal(server.Certificate.Certificate[0], p.Certificate)
-		if matchesKey || matchesCert {
-			if !matchesKey || !matchesCert || server.Address != p.Address {
-				return "", errors.New("the Kobo and Mac pairing records disagree")
-			}
-			if match != "" {
-				return "", errors.New("more than one Mac record matches this pairing")
-			}
-			match = id
+		if !matchesKey || !matchesCert || c.Address != p.Address {
+			return "", errors.New("the Kobo and Mac pairing records disagree")
 		}
+		if err := c.validate(true); err != nil {
+			return "", err
+		}
+		current, err := os.Lstat(path)
+		if err != nil || !os.SameFile(info, current) || current.Mode().Perm()&0077 != 0 {
+			return "", errors.New("pairing file changed during lookup")
+		}
+		if match != "" {
+			return "", errors.New("more than one Mac record matches this pairing")
+		}
+		match = id
 	}
 	return match, nil
 }
