@@ -44,6 +44,10 @@ func (s *queueServer) result(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.lib.CheckAvailable(); err != nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
 	if err := storage.FinishKoboRequest(r.Context(), s.lib.DB, s.pair, result.IDs, result.Request, result.Status, result.Receipt); err != nil {
 		w.WriteHeader(http.StatusConflict)
 		return
@@ -65,6 +69,10 @@ func (s *queueServer) sync(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	ctx := r.Context()
 	db := s.lib.DB
+	if err := s.lib.CheckAvailable(); err != nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
 	if err := storage.SaveKoboInventory(ctx, db, s.pair, inv.IDs); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return

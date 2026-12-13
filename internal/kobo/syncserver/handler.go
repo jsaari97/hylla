@@ -24,6 +24,10 @@ func Handler(authorize func(string) bool, id string, lib *library.Library) http.
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		if err := lib.CheckAvailable(); err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		if err := storage.SaveKoboInventory(r.Context(), lib.DB, id, inv.IDs); err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -57,6 +61,9 @@ func Queue(ctx context.Context, lib *library.Library, pair, book, action string)
 		}
 	default:
 		return 0, errors.New("invalid Kobo action")
+	}
+	if err := lib.CheckAvailable(); err != nil {
+		return 0, err
 	}
 	return storage.QueueKoboRequest(ctx, lib.DB, pair, book, action)
 }

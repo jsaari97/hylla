@@ -65,6 +65,10 @@ func queueInput(lib *library.Library, pair string, in io.Reader) {
 			}
 			log.Printf("Queued request %d", id)
 		case "retry":
+			if err := lib.CheckAvailable(); err != nil {
+				log.Print(err)
+				continue
+			}
 			failed, err := strconv.ParseInt(fields[1], 10, 64)
 			if err != nil {
 				log.Print("Invalid request ID")
@@ -77,6 +81,10 @@ func queueInput(lib *library.Library, pair string, in io.Reader) {
 			}
 			log.Printf("Queued request %d", id)
 		case "cancel":
+			if err := lib.CheckAvailable(); err != nil {
+				log.Print(err)
+				continue
+			}
 			id, err := strconv.ParseInt(fields[1], 10, 64)
 			if err != nil || storage.CancelKoboRequest(ctx, lib.DB, pair, id) != nil {
 				log.Print("No matching pending request")

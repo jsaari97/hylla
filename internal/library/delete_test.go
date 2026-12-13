@@ -6,8 +6,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
+	"github.com/jsaari97/hylla/internal/books"
 	"github.com/jsaari97/hylla/internal/storage"
 )
 
@@ -144,8 +146,8 @@ func TestRecoverDeletion(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer reopened.Close()
-			if len(reopened.Warnings) != 0 {
-				t.Fatal(reopened.Warnings)
+			if len(reopened.WarningMessages()) != 0 {
+				t.Fatal(reopened.WarningMessages())
 			}
 			checkDeleted(t, dir)
 			if state == "after commit" {
@@ -198,15 +200,64 @@ func TestDeleteMissingPDF(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
-	if len(reopened.Warnings) != 1 {
-		t.Fatal(reopened.Warnings)
+	if len(reopened.WarningMessages()) != 1 {
+		t.Fatal(reopened.WarningMessages())
 	}
 	if err := reopened.DeleteBook(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	if len(reopened.Warnings) != 0 {
-		t.Fatal(reopened.Warnings)
+	if len(reopened.WarningMessages()) != 0 {
+		t.Fatal(reopened.WarningMessages())
 	}
 	checkDeleted(t, filepath.Join(l.Root, "covers", id+".jpg"), filepath.Join(l.Root, deletions, id))
 	checkContents(t, source, testPDF())
+}
+
+func TestWritesRejectReplacedLibrary(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows can prevent renaming a directory with open files")
+	}
+	l, id, source, book, cover := deletionFixture(t)
+	ctx := t.Context()
+	replacement := filepath.Join(filepath.Dir(l.Root), "replacement")
+	other, err := Create(ctx, replacement)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	moved := l.Root + "-moved"
+	if err := os.Rename(l.Root, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(replacement, l.Root); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := l.Import(ctx, source); !errors.Is(err, errLibraryUnavailable) {
+		t.Fatalf("import returned %v", err)
+	}
+	if _, err := l.SetReadingStatus(ctx, id, books.StatusReading); !errors.Is(err, errLibraryUnavailable) {
+		t.Fatalf("status update returned %v", err)
+	}
+	if err := l.DeleteBook(ctx, id); !errors.Is(err, errLibraryUnavailable) {
+		t.Fatalf("delete returned %v", err)
+	}
+
+	stored, err := storage.BookByID(ctx, l.DB, id)
+	if err != nil || stored.ReadingStatus != books.StatusUnread {
+		t.Fatalf("original catalog changed: %+v, %v", stored, err)
+	}
+	checkContents(t, filepath.Join(moved, "covers", filepath.Base(cover)), []byte("cover"))
+	if _, err := os.Stat(filepath.Join(moved, "books", filepath.Base(book))); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"books", "tmp/imports", "tmp/deletions"} {
+		entries, err := os.ReadDir(filepath.Join(l.Root, dir))
+		if err != nil || len(entries) != 0 {
+			t.Fatalf("replacement library directory %s changed: %v, %v", dir, entries, err)
+		}
+	}
 }

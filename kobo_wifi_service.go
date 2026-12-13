@@ -152,6 +152,9 @@ func (service *LibraryService) CancelKoboWiFi(ctx context.Context, pair string, 
 	if err := service.requireKoboSession(pair); err != nil {
 		return err
 	}
+	if err := service.current.CheckAvailable(); err != nil {
+		return err
+	}
 	return storage.CancelKoboRequest(ctx, service.current.DB, pair, id)
 }
 
@@ -159,6 +162,9 @@ func (service *LibraryService) RetryKoboWiFi(ctx context.Context, pair string, i
 	service.mu.Lock()
 	defer service.mu.Unlock()
 	if err := service.requireKoboSession(pair); err != nil {
+		return 0, err
+	}
+	if err := service.current.CheckAvailable(); err != nil {
 		return 0, err
 	}
 	return storage.RetryKoboSend(ctx, service.current.DB, pair, id)

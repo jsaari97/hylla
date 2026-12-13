@@ -25,7 +25,7 @@ func Open(ctx context.Context, root string) (*Library, error) {
 	}
 
 	databasePath := filepath.Join(absoluteRoot, "library.sqlite")
-	checkedRoot, err := (&Library{Root: absoluteRoot}).openManagedRoot()
+	checkedRoot, err := (&Library{Root: absoluteRoot, lockFile: lockFile}).openManagedRoot()
 	if err != nil {
 		_ = lockFile.Close()
 		return nil, err

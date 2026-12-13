@@ -8,6 +8,7 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/jsaari97/hylla/internal/books"
 	"github.com/jsaari97/hylla/internal/storage"
 )
 
@@ -40,6 +41,7 @@ func (library *Library) recoverLibrary(ctx context.Context) error {
 		return err
 	}
 	expected := make(map[string]bool, len(stored))
+	library.missingBooks = make(map[string]books.Book)
 	for _, book := range stored {
 		if _, err := uuid.Parse(book.ID); err != nil || (book.Format != "epub" && book.Format != "pdf") {
 			return fmt.Errorf("invalid managed book ID or format")
@@ -48,7 +50,7 @@ func (library *Library) recoverLibrary(ctx context.Context) error {
 		expected[name] = true
 		info, err := root.Lstat("books/" + name)
 		if os.IsNotExist(err) {
-			library.Warnings = append(library.Warnings, fmt.Sprintf("Book file is missing: %s (%s)", book.Title, name))
+			library.missingBooks[book.ID] = book
 			continue
 		}
 		if err != nil {

@@ -174,7 +174,18 @@ func (library *Library) Books(ctx context.Context) ([]books.Book, error) {
 func (library *Library) openManagedRoot() (*os.Root, error) {
 	root, err := os.OpenRoot(library.Root)
 	if err != nil {
-		return nil, fmt.Errorf("open library directory: %w", err)
+		return nil, fmt.Errorf("%w: %w", errLibraryUnavailable, err)
+	}
+	// Verify that this root still contains the lock held by this library.
+	lock, err := library.lockFile.Stat()
+	if err != nil {
+		root.Close()
+		return nil, fmt.Errorf("check library lock: %w", err)
+	}
+	current, err := root.Lstat("library.lock")
+	if err != nil || !os.SameFile(lock, current) {
+		root.Close()
+		return nil, errLibraryUnavailable
 	}
 	for _, name := range []string{"books", "covers", "tmp", "tmp/imports", "tmp/deletions", "tmp/recovery", "backups", "library.json", "library.sqlite"} {
 		info, err := root.Lstat(name)

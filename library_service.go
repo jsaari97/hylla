@@ -172,7 +172,7 @@ func (service *LibraryService) GetLibrary(ctx context.Context) (LibraryView, err
 	if err != nil {
 		return LibraryView{}, err
 	}
-	warnings := append([]string{}, service.current.Warnings...)
+	warnings := service.current.WarningMessages()
 	return LibraryView{Path: service.current.Root, Books: stored, Tags: tags, Warnings: warnings}, nil
 }
 

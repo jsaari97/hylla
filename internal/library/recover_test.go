@@ -35,8 +35,8 @@ func TestOpenRecoversInterruptedImports(t *testing.T) {
 	}
 	defer reopened.Close()
 	assertNoImportFiles(t, reopened)
-	if len(reopened.Warnings) != 1 {
-		t.Fatalf("recovery warning missing: %v", reopened.Warnings)
+	if len(reopened.WarningMessages()) != 1 {
+		t.Fatalf("recovery warning missing: %v", reopened.WarningMessages())
 	}
 	matches, err := filepath.Glob(filepath.Join(library.Root, "tmp", "recovery", "*", imported.Book.ID+".pdf"))
 	if err != nil || len(matches) != 1 {
@@ -79,8 +79,8 @@ func TestOpenReportsMissingBook(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
-	if len(reopened.Warnings) != 1 || !strings.Contains(reopened.Warnings[0], imported.Book.ID) {
-		t.Fatalf("missing file not reported: %v", reopened.Warnings)
+	if len(reopened.WarningMessages()) != 1 || !strings.Contains(reopened.WarningMessages()[0], imported.Book.ID) {
+		t.Fatalf("missing file not reported: %v", reopened.WarningMessages())
 	}
 	stored, err := reopened.Books(context.Background())
 	if err != nil || len(stored) != 1 {

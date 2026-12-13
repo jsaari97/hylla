@@ -8,8 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"slices"
-	"strings"
 	"uuid"
 
 	"github.com/jsaari97/hylla/internal/books"
@@ -37,15 +35,6 @@ func (library *Library) DeleteBook(ctx context.Context, id string) error {
 		return err
 	}
 	defer root.Close()
-	// A different drive may now occupy the same mount point.
-	lock, err := library.lockFile.Stat()
-	if err != nil {
-		return err
-	}
-	current, err := root.Lstat("library.lock")
-	if err != nil || !os.SameFile(lock, current) {
-		return fmt.Errorf("the open library is no longer available")
-	}
 	book, err := storage.BookByID(ctx, library.DB, id)
 	if err != nil {
 		return err
@@ -65,9 +54,7 @@ func (library *Library) DeleteBook(ctx context.Context, id string) error {
 		return errors.Join(err, library.resolveDeletion(context.WithoutCancel(ctx), root, id))
 	}
 	delete(library.metadataChecked, id)
-	library.Warnings = slices.DeleteFunc(library.Warnings, func(warning string) bool {
-		return strings.HasPrefix(warning, "Book file is missing: ") && strings.HasSuffix(warning, "("+id+"."+string(book.Format)+")")
-	})
+	delete(library.missingBooks, id)
 	if err := finishDeletion(root, id, ""); err != nil {
 		library.Warnings = append(library.Warnings, fmt.Sprintf("Book deleted. Reopen the library to remove temporary files: %v", err))
 	}
