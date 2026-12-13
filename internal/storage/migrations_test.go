@@ -23,8 +23,12 @@ func TestMigrate(t *testing.T) {
 		t.Fatalf("read schema version: %v", err)
 	}
 
-	if version != 6 {
-		t.Errorf("schema version = %d, want 6", version)
+	want, err := storage.LatestVersion()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if version != want {
+		t.Errorf("schema version = %d, want %d", version, want)
 	}
 }
 
@@ -95,8 +99,12 @@ func TestMigrateIsIdempotent(t *testing.T) {
 		t.Fatalf("read schema version: %v", err)
 	}
 
-	if version != 6 {
-		t.Errorf("schema version = %d, want 6", version)
+	want, err := storage.LatestVersion()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if version != want {
+		t.Errorf("schema version = %d, want %d", version, want)
 	}
 }
 

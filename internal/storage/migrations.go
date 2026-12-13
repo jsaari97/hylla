@@ -59,6 +59,37 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
+// SchemaVersion returns the version of the database schema.
+func SchemaVersion(ctx context.Context, db *sql.DB) (int, error) {
+	if db == nil {
+		return 0, errors.New("read database schema version: database is nil")
+	}
+	return readSchemaVersion(ctx, db)
+}
+
+// LatestVersion returns the highest version in the embedded migration files.
+func LatestVersion() (int, error) {
+	entries, err := migrationFiles.Files.ReadDir(".")
+	if err != nil {
+		return 0, fmt.Errorf("read migration files: %w", err)
+	}
+
+	latest := 0
+	for _, entry := range entries {
+		if entry.IsDir() || path.Ext(entry.Name()) != ".sql" {
+			continue
+		}
+		version, err := migrationVersion(entry.Name())
+		if err != nil {
+			return 0, err
+		}
+		if version > latest {
+			latest = version
+		}
+	}
+	return latest, nil
+}
+
 func readSchemaVersion(ctx context.Context, db *sql.DB) (int, error) {
 	var version int
 

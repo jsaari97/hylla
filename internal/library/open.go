@@ -44,17 +44,18 @@ func Open(ctx context.Context, root string) (*Library, error) {
 		lockFile: lockFile,
 	}
 
-	var version int
-	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+	version, err := storage.SchemaVersion(ctx, db)
+	if err != nil {
 		_ = result.Close()
 		return nil, err
 	}
-	if version >= 1 && version <= 5 {
-		prefix := "before-kobo-"
-		if version == 1 {
-			prefix = "before-tags-"
-		}
-		backup := filepath.Join(absoluteRoot, "backups", prefix+uuid.New().String()+".sqlite")
+	latest, err := storage.LatestVersion()
+	if err != nil {
+		_ = result.Close()
+		return nil, err
+	}
+	if version > 0 && version < latest {
+		backup := filepath.Join(absoluteRoot, "backups", "before-migration-"+uuid.New().String()+".sqlite")
 		if _, err := db.ExecContext(ctx, "VACUUM INTO ?", backup); err != nil {
 			_ = result.Close()
 			return nil, fmt.Errorf("back up library before schema migration: %w", err)
