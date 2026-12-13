@@ -238,7 +238,7 @@
       <section class="workspace" aria-label="Book library">
         <LibraryToolbar
           {viewTitle} bind:search bind:sortOrder bind:bookView
-          filteredCount={deviceOnly || activeTags.length || tagFilter.untagged || search || formatFilter !== "all" ? visibleBooks.length : null}
+          filteredCount={deviceOnly || activeTags.length || tagFilter.untagged || search || statusFilter !== "all" || formatFilter !== "all" ? visibleBooks.length : null}
           {busy} {cancelled} {cancelImport} onImport={() => importBooks(ImportBooks)}
         >
           {#each activeTags as tag (tag.ID)}
