@@ -10,6 +10,17 @@ export function popupMotion(_node: HTMLElement, { closing = false } = {}) {
   };
 }
 
+export function nextMenuItem(key: string, items: HTMLButtonElement[], active: Element | null) {
+  if (!items.length) return undefined;
+  const index = items.findIndex((item) => item === active);
+  switch (key) {
+    case "ArrowDown": return items[(index + 1) % items.length];
+    case "ArrowUp": return items[(index + items.length - 1) % items.length];
+    case "Home": return items[0];
+    case "End": return items[items.length - 1];
+  }
+}
+
 export type Anchor = { x: number; y: number; trigger: HTMLElement };
 
 export function popup(node: HTMLElement, { anchor, close }: { anchor: Anchor; close: () => void }) {

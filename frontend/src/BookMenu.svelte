@@ -2,7 +2,7 @@
   import { onDestroy, onMount, tick } from "svelte";
   import type { Book, ReadingStatus } from "../bindings/github.com/jsaari97/hylla/internal/books/models";
   import { readingStatuses, sendToDeviceLabel } from "./libraryView";
-  import { popup, type Anchor } from "./popup";
+  import { nextMenuItem, popup, type Anchor } from "./popup";
   import { fade } from "svelte/transition";
   import Icon from "./Icon.svelte";
 
@@ -63,16 +63,17 @@
   onDestroy(() => clearTimeout(timer));
 
   function navigate(event: KeyboardEvent) {
-    const row = event.target as HTMLButtonElement;
-    const rows = Array.from(row.closest('[role="menu"]')!.querySelectorAll("button"));
-    const index = rows.indexOf(row);
-    const inSubmenu = submenu?.contains(row);
-    let next: HTMLButtonElement | undefined;
+    const row = document.activeElement;
+    const menu = event.currentTarget as HTMLElement;
+    const rows = Array.from(menu.querySelectorAll("button"));
+    const next = nextMenuItem(event.key, rows, row);
+    if (next) {
+      if (menu !== submenu) hideStatuses();
+      next.focus();
+      event.preventDefault();
+      return;
+    }
     switch (event.key) {
-      case "ArrowUp": next = rows[(index + rows.length - 1) % rows.length]; break;
-      case "ArrowDown": next = rows[(index + 1) % rows.length]; break;
-      case "Home": next = rows[0]; break;
-      case "End": next = rows[rows.length - 1]; break;
       case "ArrowRight":
         if (row === statusButton) void showStatuses(true);
         break;
@@ -86,10 +87,6 @@
       default: return;
     }
     event.preventDefault();
-    if (next) {
-      if (!inSubmenu) hideStatuses();
-      next.focus();
-    }
   }
 </script>
 

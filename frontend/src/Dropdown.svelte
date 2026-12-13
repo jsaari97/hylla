@@ -1,6 +1,6 @@
 <script lang="ts" generics="T extends string">
   import type { ComponentProps } from "svelte";
-  import { popupMotion } from "./popup";
+  import { nextMenuItem, popupMotion } from "./popup";
   import Icon from "./Icon.svelte";
 
   type Option = {
@@ -56,17 +56,16 @@
       if (!menu.inert && !event.composedPath().includes(menu) && !event.composedPath().includes(trigger)) open = false;
     }
     function navigate(event: KeyboardEvent) {
-      const index = items.indexOf(document.activeElement as HTMLButtonElement);
-      switch (event.key) {
-        case "Escape": close(); break;
-        case "ArrowDown": items[(index + 1) % items.length].focus(); break;
-        case "ArrowUp": items[(index + items.length - 1) % items.length].focus(); break;
-        case "Home": items[0].focus(); break;
-        case "End": items[items.length - 1].focus(); break;
-        case "Tab": close(); return;
-        default: return;
+      const next = nextMenuItem(event.key, items, document.activeElement);
+      if (next) {
+        next.focus();
+        event.preventDefault();
+      } else if (event.key === "Escape") {
+        close();
+        event.preventDefault();
+      } else if (event.key === "Tab") {
+        close();
       }
-      event.preventDefault();
     }
 
     menu.addEventListener("keydown", navigate);
