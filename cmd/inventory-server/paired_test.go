@@ -11,7 +11,8 @@ import (
 	"testing"
 
 	"github.com/jsaari97/hylla/internal/kobo/pairing"
-	"github.com/jsaari97/hylla/internal/kobo/wifi"
+	"github.com/jsaari97/hylla/internal/library"
+	"github.com/jsaari97/hylla/internal/storage"
 )
 
 func TestPersistentPairing(t *testing.T) {
@@ -37,7 +38,12 @@ func TestPersistentPairing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := newSession(nil).routes(server.Authorize, nil, func(wifi.Inventory) {})
+	lib, err := library.Create(t.Context(), filepath.Join(t.TempDir(), "library"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lib.Close()
+	h := pairedHandler(server.Authorize, id, lib.DB)
 	https := http.Server{Handler: h, TLSConfig: &tls.Config{Certificates: []tls.Certificate{server.Certificate}}}
 	defer https.Close()
 	go https.ServeTLS(listener, "", "")
@@ -50,6 +56,10 @@ func TestPersistentPairing(t *testing.T) {
 	}
 	if err := p.Report(t.Context(), root); err != nil {
 		t.Fatal(err)
+	}
+	inv, err := storage.LastKoboInventory(t.Context(), lib.DB, id)
+	if err != nil || inv.IDs == nil || len(inv.IDs) != 0 {
+		t.Fatal(inv, err)
 	}
 	otherID, other, err := store.Create(addr)
 	if err != nil {
@@ -65,6 +75,12 @@ func TestPersistentPairing(t *testing.T) {
 	}
 	if err := store.Revoke("../other"); err == nil {
 		t.Fatal("accepted invalid ID")
+	}
+	if err := lib.DB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Report(t.Context(), root); err == nil {
+		t.Fatal("acknowledged failed save")
 	}
 	if err := store.Revoke(id); err != nil {
 		t.Fatal(err)

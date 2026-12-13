@@ -91,13 +91,25 @@ func TestTags(t *testing.T) {
 }
 
 func TestTagMigration(t *testing.T) {
+	testLibraryMigration(t, "DROP TABLE kobo_requests; DROP TABLE book_tags; DROP TABLE tags; PRAGMA user_version=1")
+}
+
+func TestKoboMigration(t *testing.T) {
+	testLibraryMigration(t, "DROP TABLE kobo_requests; PRAGMA user_version=2")
+}
+
+func TestKoboInventoryMigration(t *testing.T) {
+	testLibraryMigration(t, "ALTER TABLE kobo_requests DROP COLUMN size; ALTER TABLE kobo_requests DROP COLUMN digest; PRAGMA user_version=3")
+}
+
+func testLibraryMigration(t *testing.T, downgrade string) {
 	ctx := context.Background()
 	lib := newImportLibrary(t)
 	imported, err := lib.Import(ctx, sourceFile(t, "original.epub", testEPUB(t, "Original")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := lib.DB.Exec("DROP TABLE book_tags; DROP TABLE tags; PRAGMA user_version=1"); err != nil {
+	if _, err := lib.DB.Exec("DROP TABLE kobo_transfers; DROP TABLE kobo_inventory; DROP TABLE kobo_scans; " + downgrade); err != nil {
 		t.Fatal(err)
 	}
 	if err := lib.Close(); err != nil {
@@ -108,6 +120,7 @@ func TestTagMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
+	assertSchemaVersion(t, ctx, reopened, 4)
 	stored, err := reopened.Books(ctx)
 	if err != nil || len(stored) != 1 || stored[0].ID != imported.Book.ID || len(stored[0].Tags) != 0 {
 		t.Fatalf("migration: %v %v", stored, err)

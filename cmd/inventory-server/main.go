@@ -3,9 +3,11 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"crypto/tls"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -21,6 +23,8 @@ import (
 
 	"github.com/jsaari97/hylla/internal/kobo/pairing"
 	"github.com/jsaari97/hylla/internal/kobo/wifi"
+	"github.com/jsaari97/hylla/internal/library"
+	"github.com/jsaari97/hylla/internal/storage"
 )
 
 func receiver(key string, sample []byte, report func(wifi.Inventory)) http.Handler {
@@ -30,10 +34,10 @@ func receiver(key string, sample []byte, report func(wifi.Inventory)) http.Handl
 func (s *session) handler(key string, sample []byte, report func(wifi.Inventory)) http.Handler {
 	return s.routes(func(header string) bool {
 		return subtle.ConstantTimeCompare([]byte(header), []byte("Bearer "+key)) == 1
-	}, sample, report)
+	}, sample, func(_ context.Context, inv wifi.Inventory) error { report(inv); return nil })
 }
 
-func (s *session) routes(authorize func(string) bool, sample []byte, report func(wifi.Inventory)) http.Handler {
+func (s *session) routes(authorize func(string) bool, sample []byte, report func(context.Context, wifi.Inventory) error) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/removal", func(w http.ResponseWriter, r *http.Request) {
 		cmd := s.claim()
@@ -79,7 +83,11 @@ func (s *session) routes(authorize func(string) bool, sample []byte, report func
 		if inv.Result != "" {
 			log.Print(inv.Result)
 		}
-		report(inv)
+		if err := report(r.Context(), inv); err != nil {
+			log.Print("Could not save reader inventory.")
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -145,7 +153,17 @@ func serve(address, path string, send bool) error {
 
 func logInventory(inv wifi.Inventory) { log.Printf("Managed IDs (%d) %v", len(inv.IDs), inv.IDs) }
 
-func servePaired(id string) error {
+func pairedHandler(authorize func(string) bool, id string, db *sql.DB) http.Handler {
+	return newSession(nil).routes(authorize, nil, func(ctx context.Context, inv wifi.Inventory) error {
+		if db == nil {
+			logInventory(inv)
+			return nil
+		}
+		return storage.SaveKoboInventory(ctx, db, id, inv.IDs)
+	})
+}
+
+func servePaired(id, root string) error {
 	store, err := pairing.Local()
 	if err != nil {
 		return err
@@ -159,7 +177,16 @@ func servePaired(id string) error {
 		return err
 	}
 	defer listener.Close()
-	return listen(listener, server.Certificate, newSession(nil).routes(server.Authorize, nil, logInventory))
+	var db *sql.DB
+	if root != "" {
+		lib, err := library.Open(context.Background(), root)
+		if err != nil {
+			return err
+		}
+		defer lib.Close()
+		db = lib.DB
+	}
+	return listen(listener, server.Certificate, pairedHandler(server.Authorize, id, db))
 }
 
 func listen(listener net.Listener, cert tls.Certificate, handler http.Handler) error {
@@ -178,12 +205,16 @@ func main() {
 	path := flag.String("pairing", "", "new test pairing file outside the repository")
 	send := flag.Bool("send-sample", false, "offer Hylla Transfer 2.1 once")
 	paired := flag.String("paired", "", "use an existing USB pairing ID for inventory")
+	root := flag.String("library", "", "open this Hylla library to save paired inventories")
 	flag.Parse()
+	if flag.NArg() != 0 || (*root != "" && *paired == "") {
+		log.Fatal("use -library with -paired")
+	}
 	if *paired != "" {
-		if flag.NFlag() != 1 {
-			log.Fatal("use -paired alone")
+		if flag.NFlag() != 1 && !(flag.NFlag() == 2 && *root != "") {
+			log.Fatal("use -paired alone or with -library")
 		}
-		if err := servePaired(*paired); err != nil {
+		if err := servePaired(*paired, *root); err != nil {
 			log.Fatal(err)
 		}
 		return

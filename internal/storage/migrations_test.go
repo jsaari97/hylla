@@ -23,8 +23,8 @@ func TestMigrate(t *testing.T) {
 		t.Fatalf("read schema version: %v", err)
 	}
 
-	if version != 2 {
-		t.Errorf("schema version = %d, want 2", version)
+	if version != 4 {
+		t.Errorf("schema version = %d, want 4", version)
 	}
 }
 
@@ -41,6 +41,8 @@ func TestMigrateCreatesSchema(t *testing.T) {
 		name       string
 	}{
 		{"table", "books"},
+		{"table", "kobo_requests"},
+		{"table", "kobo_inventory"}, {"table", "kobo_scans"}, {"table", "kobo_transfers"},
 		{"table", "tags"}, {"table", "book_tags"},
 		{"table", "book_authors"},
 		{"index", "books_title_idx"},
@@ -92,8 +94,8 @@ func TestMigrateIsIdempotent(t *testing.T) {
 		t.Fatalf("read schema version: %v", err)
 	}
 
-	if version != 2 {
-		t.Errorf("schema version = %d, want 2", version)
+	if version != 4 {
+		t.Errorf("schema version = %d, want 4", version)
 	}
 }
 

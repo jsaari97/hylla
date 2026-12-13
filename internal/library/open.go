@@ -49,11 +49,15 @@ func Open(ctx context.Context, root string) (*Library, error) {
 		_ = result.Close()
 		return nil, err
 	}
-	if version == 1 {
-		backup := filepath.Join(absoluteRoot, "backups", "before-tags-"+uuid.New().String()+".sqlite")
+	if version >= 1 && version <= 3 {
+		prefix := "before-kobo-"
+		if version == 1 {
+			prefix = "before-tags-"
+		}
+		backup := filepath.Join(absoluteRoot, "backups", prefix+uuid.New().String()+".sqlite")
 		if _, err := db.ExecContext(ctx, "VACUUM INTO ?", backup); err != nil {
 			_ = result.Close()
-			return nil, fmt.Errorf("back up library before tag migration: %w", err)
+			return nil, fmt.Errorf("back up library before schema migration: %w", err)
 		}
 	}
 	if err := storage.Migrate(ctx, db); err != nil {
