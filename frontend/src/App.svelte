@@ -4,7 +4,7 @@
   import TagPicker from "./TagPicker.svelte";
   import type { Anchor } from "./popup";
   import TagSidebar from "./TagSidebar.svelte";
-  import { countTags, clearTags, matchesTags, toggleTag, type ChangeTags } from "./tags";
+  import { countTags, clearTags, toggleTag, type ChangeTags } from "./tags";
   import KoboPanel from "./KoboPanel.svelte";
   import type { Status } from "../bindings/github.com/jsaari97/hylla/internal/kobo/models";
   import BookDetails from "./BookDetails.svelte";
@@ -13,7 +13,7 @@
   import LibrarySetup from "./LibrarySetup.svelte";
   import LibrarySidebar from "./LibrarySidebar.svelte";
   import LibraryToolbar from "./LibraryToolbar.svelte";
-  import { authorNames, statusViews, type BookView } from "./libraryView";
+  import { filterBooks, hasActiveFilter, sortBooks, statusViews, type BookView } from "./libraryView";
   import { Events, type CancellablePromise } from "@wailsio/runtime";
   import { CreateLibrary, DeleteBook, OpenBook, OpenLibrary, GetLibrary, ImportBooks, ImportFiles, SetReadingStatus, UpdateBookMetadata } from "../bindings/github.com/jsaari97/hylla/libraryservice";
   import type { Book, ReadingStatus, Tag } from "../bindings/github.com/jsaari97/hylla/internal/books/models";
@@ -44,17 +44,9 @@
   let bookView: BookView = "grid";
 
   $: viewTitle = statusViews.find((view) => view.value === statusFilter)?.label ?? "All books";
-  $: visibleBooks = books.filter((book) =>
-    (!deviceOnly || deviceIDs.has(book.ID)) &&
-    matchesTags(book.Tags, tagFilter) &&
-    (statusFilter === "all" || book.ReadingStatus === statusFilter) &&
-    (formatFilter === "all" || book.Format === formatFilter) &&
-    `${book.Title} ${authorNames(book)} ${book.OriginalFilename}`.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
-  ).sort((a, b) => {
-    if (sortOrder === "title") return a.Title.localeCompare(b.Title) || a.ID.localeCompare(b.ID);
-    if (sortOrder === "author") return authorNames(a).localeCompare(authorNames(b)) || a.Title.localeCompare(b.Title);
-    return String(b.CreatedAt).localeCompare(String(a.CreatedAt)) || a.ID.localeCompare(b.ID);
-  });
+  $: filters = { status: statusFilter, format: formatFilter, tags: tagFilter, search, deviceOnly, deviceIDs };
+  $: visibleBooks = sortBooks(filterBooks(books, filters), sortOrder);
+  $: filteredCount = hasActiveFilter(filters) ? visibleBooks.length : null;
   $: selectedBook = visibleBooks.find((book) => book.ID === selectedID);
 
   let details: BookDetails;
@@ -238,7 +230,7 @@
       <section class="workspace" aria-label="Book library">
         <LibraryToolbar
           {viewTitle} bind:search bind:sortOrder bind:bookView
-          filteredCount={deviceOnly || activeTags.length || tagFilter.untagged || search || statusFilter !== "all" || formatFilter !== "all" ? visibleBooks.length : null}
+          {filteredCount}
           {busy} {cancelled} {cancelImport} onImport={() => importBooks(ImportBooks)}
         >
           {#each activeTags as tag (tag.ID)}
