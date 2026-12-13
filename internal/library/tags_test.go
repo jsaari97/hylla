@@ -92,7 +92,7 @@ func TestTags(t *testing.T) {
 }
 
 func TestLibraryMigration(t *testing.T) {
-	for version := 1; version <= 4; version++ {
+	for version := 1; version <= 5; version++ {
 		t.Run(fmt.Sprintf("from-%d", version), func(t *testing.T) { testLibraryMigration(t, version) })
 	}
 }
@@ -104,7 +104,10 @@ func testLibraryMigration(t *testing.T, version int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	downgrade := "DROP TABLE kobo_results; "
+	downgrade := "ALTER TABLE kobo_scans DROP COLUMN successful_at; ALTER TABLE kobo_results DROP COLUMN report_hash; "
+	if version < 5 {
+		downgrade += "DROP TABLE kobo_results; "
+	}
 	if version < 4 {
 		downgrade += "DROP TABLE kobo_transfers; DROP TABLE kobo_inventory; DROP TABLE kobo_scans; ALTER TABLE kobo_requests DROP COLUMN size; ALTER TABLE kobo_requests DROP COLUMN digest; "
 	}
@@ -125,7 +128,7 @@ func testLibraryMigration(t *testing.T, version int) {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
-	assertSchemaVersion(t, ctx, reopened, 5)
+	assertSchemaVersion(t, ctx, reopened, 6)
 	stored, err := reopened.Books(ctx)
 	if err != nil || len(stored) != 1 || stored[0].ID != imported.Book.ID || len(stored[0].Tags) != 0 {
 		t.Fatalf("migration: %v %v", stored, err)

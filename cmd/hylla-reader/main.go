@@ -70,6 +70,8 @@ func message(err error) string {
 		return "Connection refused. Start the Hylla server on the Mac."
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &network) && network.Timeout():
 		return "Hylla did not respond. Check Wi-Fi and the Mac server."
+	case errors.Is(err, wifi.ErrInterrupted):
+		return "Previous sync incomplete. Check the result on the Mac."
 	case errors.Is(err, wifi.ErrInventory):
 		return "Hylla rejected the inventory. Check the server log."
 	default:

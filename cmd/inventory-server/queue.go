@@ -75,8 +75,12 @@ func (s *queueServer) sync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, q := range requests {
-		if q.State != "pending" {
-			continue
+		if q.State == "accepted" {
+			// Never reissue a write. Ask the reader to check the current file
+			// against the original offer, even if the library book has changed.
+			cmd := wifi.Command{Request: q.ID, Action: "check-" + q.Action, Removal: wifi.Removal{ID: q.BookID, Size: q.Size, Digest: q.Digest}}
+			writeCommand(w, cmd, nil)
+			return
 		}
 		cmd := wifi.Command{Request: q.ID, Action: q.Action, Removal: wifi.Removal{ID: q.BookID}}
 		var file *os.File
@@ -84,7 +88,8 @@ func (s *queueServer) sync(w http.ResponseWriter, r *http.Request) {
 			proof, err := storage.AcceptKoboRemoval(ctx, db, s.pair, q.ID)
 			if errors.Is(err, sql.ErrNoRows) {
 				log.Printf("Request %d has no current Wi-Fi receipt. Check or cancel it.", q.ID)
-				continue
+				w.WriteHeader(http.StatusConflict)
+				return
 			}
 			if err != nil {
 				w.WriteHeader(http.StatusInternalServerError)
@@ -105,25 +110,33 @@ func (s *queueServer) sync(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		data, err := json.Marshal(cmd)
-		if err != nil {
-			w.WriteHeader(http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("X-Hylla-Command", string(data))
-		w.Header().Set("Content-Type", "application/octet-stream")
-		if file == nil {
-			w.Header().Set("Content-Length", "0")
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-		w.Header().Set("Content-Length", strconv.FormatInt(cmd.Size, 10))
-		if _, err := io.Copy(w, file); err != nil {
-			log.Printf("Request %d interrupted", q.ID)
-		}
+		writeCommand(w, cmd, file)
+		return
+	}
+	if err := storage.MarkKoboIdle(ctx, db, s.pair); err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func writeCommand(w http.ResponseWriter, cmd wifi.Command, file *os.File) {
+	data, err := json.Marshal(cmd)
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Hylla-Command", string(data))
+	w.Header().Set("Content-Type", "application/octet-stream")
+	if file == nil {
+		w.Header().Set("Content-Length", "0")
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	w.Header().Set("Content-Length", strconv.FormatInt(cmd.Size, 10))
+	if _, err := io.Copy(w, file); err != nil {
+		log.Printf("Request %d interrupted", cmd.Request)
+	}
 }
 
 // Resolve only a queued catalog ID. Hash and serve the same private snapshot.
@@ -190,7 +203,7 @@ func prepareBook(ctx context.Context, lib *library.Library, cmd *wifi.Command) (
 
 func queueInput(lib *library.Library, pair string, in io.Reader) {
 	ctx := context.Background()
-	log.Print("Commands: books, send BOOK_ID, remove BOOK_ID, cancel REQUEST_ID, list")
+	log.Print("Commands: books, send BOOK_ID, remove BOOK_ID, cancel REQUEST_ID, retry REQUEST_ID, list, results")
 	scanner := bufio.NewScanner(in)
 	for scanner.Scan() {
 		fields := strings.Fields(scanner.Text())
@@ -202,6 +215,12 @@ func queueInput(lib *library.Library, pair string, in io.Reader) {
 			}
 			for _, b := range books {
 				log.Printf("%s %q", b.ID, b.Title)
+			}
+			continue
+		}
+		if len(fields) == 1 && fields[0] == "results" {
+			if err := showResults(ctx, lib.DB, pair); err != nil {
+				log.Print("Cannot read results")
 			}
 			continue
 		}
@@ -240,6 +259,18 @@ func queueInput(lib *library.Library, pair string, in io.Reader) {
 				continue
 			}
 			log.Printf("Queued request %d", id)
+		case "retry":
+			failed, err := strconv.ParseInt(fields[1], 10, 64)
+			if err != nil {
+				log.Print("Invalid request ID")
+				continue
+			}
+			id, err := storage.RetryKoboSend(ctx, lib.DB, pair, failed)
+			if err != nil {
+				log.Print("Retry requires a failed send and an absent book.")
+				continue
+			}
+			log.Printf("Queued request %d", id)
 		case "cancel":
 			id, err := strconv.ParseInt(fields[1], 10, 64)
 			if err != nil || storage.CancelKoboRequest(ctx, lib.DB, pair, id) != nil {
@@ -251,4 +282,21 @@ func queueInput(lib *library.Library, pair string, in io.Reader) {
 			log.Print("Invalid command")
 		}
 	}
+}
+
+func showResults(ctx context.Context, db *sql.DB, pair string) error {
+	rows, err := db.QueryContext(ctx, "SELECT request_id,action,book_id,status FROM kobo_results WHERE pairing_id=? ORDER BY request_id DESC LIMIT 20", pair)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var action, book, status string
+		if err := rows.Scan(&id, &action, &book, &status); err != nil {
+			return err
+		}
+		log.Printf("%d %s %s %s", id, action, book, status)
+	}
+	return rows.Err()
 }

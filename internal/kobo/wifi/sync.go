@@ -12,6 +12,8 @@ import (
 	"github.com/jsaari97/hylla/internal/kobo/managed"
 )
 
+var ErrInterrupted = errors.New("unconfirmed Kobo operation")
+
 // A command carries a canonical book ID, never a path. The response body
 // contains the book bytes only for a send.
 type Command struct {
@@ -29,7 +31,13 @@ type Result struct {
 }
 
 func (c Command) valid(length int64) bool {
-	if c.Request <= 0 || !managed.BookFile(c.ID+".epub") || c.Size <= 0 || c.Size > 1<<32-1 {
+	if c.Request <= 0 || !managed.BookFile(c.ID+".epub") {
+		return false
+	}
+	if c.Action == "check-remove" || c.Action == "check-send" {
+		return length == 0 && c.Suffix == "" && c.Receipt == ""
+	}
+	if c.Size <= 0 || c.Size > 1<<32-1 {
 		return false
 	}
 	if hash, err := hex.DecodeString(c.Digest); err != nil || len(hash) != 32 {
@@ -86,13 +94,8 @@ func (p Pairing) Sync(ctx context.Context, mount string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	ack, err := p.request(ctx, http.MethodPost, "/v2/result", bytes.NewReader(data))
-	if err != nil {
+	if err := p.sendResult(ctx, data); err != nil {
 		return "", err
-	}
-	defer ack.Body.Close()
-	if ack.StatusCode != http.StatusNoContent {
-		return "", ErrInventory
 	}
 	if opErr != nil {
 		return "", opErr
@@ -109,6 +112,54 @@ func (p Pairing) Sync(ctx context.Context, mount string) (string, error) {
 	}
 }
 
+// A lost acknowledgment can safely repeat the exact report, never the command.
+func (p Pairing) sendResult(ctx context.Context, data []byte) error {
+	for attempt := 0; attempt < 2; attempt++ {
+		ack, err := p.request(ctx, http.MethodPost, "/v2/result", bytes.NewReader(data))
+		if err != nil {
+			if attempt == 0 && ctx.Err() == nil && !errors.Is(err, ErrAccess) && !errors.Is(err, ErrPairing) {
+				continue
+			}
+			return err
+		}
+		ack.Body.Close()
+		if ack.StatusCode == http.StatusNoContent {
+			return nil
+		}
+		if ack.StatusCode < 500 {
+			break
+		}
+	}
+	return ErrInventory
+}
+
+// A scan alone cannot establish Wi-Fi ownership. An interrupted send can
+// confirm identical content, but only a new download can produce a receipt.
+func checkInterrupted(dir *os.Root, c Command) (string, string, error) {
+	suffix := ""
+	for _, ext := range []string{".pdf", managed.KEPUBSuffix, ".epub"} {
+		_, err := dir.Lstat(c.ID + ext)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return "", "", err
+		}
+		if suffix != "" {
+			return "", "", errors.New("conflicting book files")
+		}
+		suffix = ext
+	}
+	if c.Action == "check-remove" && suffix == "" {
+		return "absent", "", nil
+	}
+	if c.Action == "check-send" && (suffix == ".pdf" || suffix == managed.KEPUBSuffix) && c.Size > 0 && c.Size <= 1<<32-1 {
+		o := offer{c.Size, c.Digest, c.ID, suffix}
+		return "present", "", o.check(dir, o.name())
+	}
+	return "", "", ErrInterrupted
+}
+
 func (p Pairing) apply(ctx context.Context, mount string, c Command, resp *http.Response) (string, string, error) {
 	root, err := os.OpenRoot(mount)
 	if err != nil {
@@ -120,6 +171,9 @@ func (p Pairing) apply(ctx context.Context, mount string, c Command, resp *http.
 		return "", "", err
 	}
 	defer dir.Close()
+	if c.Action == "check-remove" || c.Action == "check-send" {
+		return checkInterrupted(dir, c)
+	}
 	if c.Action == "remove" {
 		suffix := managed.KEPUBSuffix
 		if _, err := dir.Lstat(c.ID + ".pdf"); err == nil {

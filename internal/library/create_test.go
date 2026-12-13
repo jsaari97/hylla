@@ -69,7 +69,7 @@ func TestCreateCreatesLibrary(t *testing.T) {
 	}
 
 	assertManifest(t, root)
-	assertSchemaVersion(t, ctx, createdLibrary, 5)
+	assertSchemaVersion(t, ctx, createdLibrary, 6)
 	assertNoTemporaryManifest(t, root)
 	assertLibraryIsLocked(t, root)
 }

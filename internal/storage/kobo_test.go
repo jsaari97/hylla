@@ -190,3 +190,38 @@ func TestKoboOwnership(t *testing.T) {
 		}
 	}
 }
+
+func TestKoboResultReplayPreservesNewerScan(t *testing.T) {
+	ctx := t.Context()
+	db := openTestDatabase(t)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(storage.Migrate(ctx, db))
+	pair, book := uuid.New().String(), uuid.New().String()
+	request, err := storage.QueueKoboRequest(ctx, db, pair, book, "send")
+	must(err)
+	must(storage.AcceptKoboSend(ctx, db, pair, request, 42, testDigest))
+	report := func(ids []string) error { return storage.ConfirmKoboSend(ctx, db, pair, ids, request, testReceipt) }
+	must(report([]string{book}))
+	must(storage.SaveKoboInventory(ctx, db, pair, []string{}))
+	before, err := storage.LastKoboInventory(ctx, db, pair)
+	must(err)
+	must(report([]string{book}))
+	if report([]string{}) == nil {
+		t.Fatal("accepted conflicting report")
+	}
+	after, err := storage.LastKoboInventory(ctx, db, pair)
+	must(err)
+	if len(after.IDs) != 0 || !before.ScannedAt.Equal(after.ScannedAt) || !before.SuccessfulAt.Equal(after.SuccessfulAt) {
+		t.Fatal("replayed stale scan", after)
+	}
+	remove, err := storage.QueueKoboRequest(ctx, db, pair, book, "remove")
+	must(err)
+	if _, err := storage.AcceptKoboRemoval(ctx, db, pair, remove); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("restored stale receipt", err)
+	}
+}

@@ -49,7 +49,7 @@ func Open(ctx context.Context, root string) (*Library, error) {
 		_ = result.Close()
 		return nil, err
 	}
-	if version >= 1 && version <= 4 {
+	if version >= 1 && version <= 5 {
 		prefix := "before-kobo-"
 		if version == 1 {
 			prefix = "before-tags-"

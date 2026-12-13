@@ -16,10 +16,10 @@ dependencies for files in the Hylla folder.
 
 **Phase 2.2 is closed. Phase 2.3 is in progress.**
 
-SQLite schema 5 stores requests, complete inventories, Wi-Fi receipts
+SQLite schema 6 stores requests, complete inventories, Wi-Fi receipts
 and results per library and pairing. The paired test server can send
-and remove library books. Next, reconcile unconfirmed requests before
-retrying. Never repeat an unconfirmed removal automatically.
+and remove library books. The reader checks unconfirmed operations
+without changing files. Next, connect sync to the open desktop library.
 
 The manual NickelMenu installation passed on the only available Kobo.
 The new [USB setup command](#first-installation-without-nickelmenu)
@@ -42,7 +42,7 @@ test on hardware as a test limitation. Keep NickelMenu on this reader.
 ### Remaining phases
 
 - **2.3 Sync management.** Connect the paired server to the desktop
-  library session. Add recovery for interrupted operations and retries.
+  library session. Keep the command-line tests available.
   The sample server still keeps its separate test requests in memory.
 - **2.4 Reliability.** Support transfers beyond the menu timeout. Test
   interrupted transfers, lost replies, low storage, sleep, unavailable
@@ -72,12 +72,26 @@ Enter a command in the server terminal.
 | `send BOOK_ID` | Queue an EPUB or PDF. The Mac converts an EPUB to KEPUB. |
 | `remove BOOK_ID` | Queue removal of a verified Wi-Fi copy. |
 | `list` | Show request IDs, book IDs and request states. |
+| `results` | Show the last 20 results and request IDs. |
+| `retry REQUEST_ID` | Queue a new send for a failed transfer if the last scan shows the book is absent. |
 | `cancel REQUEST_ID` | Cancel a pending request. |
 
 Select **Sync with Hylla** on the Kobo. Each session processes at most
 one request. Select **Refresh books** after a change. The reader has
-seven seconds to complete the session. If the reply is lost, the request
-can stay in the accepted state. The server does not issue it again.
+seven seconds to complete the session. If the server does not acknowledge
+a result, the reader can repeat the same report once. The server accepts
+an identical report without applying the old inventory a second time.
+
+If a request remains accepted, select **Sync with Hylla** again. The
+reader checks the file without changing it. For a send, the reader checks
+the size and SHA-256 digest. A match confirms presence only. Without the
+original receipt, Hylla cannot remove the copy over Wi-Fi. For a removal,
+the reader checks that the file is absent. If the file remains, check
+the result on the Mac before you request removal again.
+
+Use `results` to find the failed request ID. Use `retry REQUEST_ID` only
+for a failed send. Hylla never repeats a removal automatically. A failed
+operation keeps the time of the previous successful sync.
 
 The server acknowledges the scan
 after SQLite saves the IDs and the scan time. An empty list means the
@@ -97,7 +111,9 @@ saves the result and the new inventory in one transaction.
 **Local HTTPS tests passed** with temporary libraries and reader folders.
 Tests covered EPUB conversion, PDF transfer, removal, cancellation, an
 invalid key, manual deletion, USB copies and changed or replaced files.
-The new protocol still needs a hardware test.
+Tests also covered a truncated download, lost commands, lost results,
+lost acknowledgments and recovery after a restart. The new protocol
+still needs a hardware test.
 
 ## Phase 2.1 — inventory and sample transfer
 
