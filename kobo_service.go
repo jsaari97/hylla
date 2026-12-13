@@ -7,6 +7,8 @@ import (
 	"github.com/jsaari97/hylla/internal/kobo"
 )
 
+var errKoboEjectDuringSync = errors.New("wait for Kobo Wi-Fi sync to finish before ejecting")
+
 func (service *LibraryService) GetKobo(ctx context.Context) (kobo.Status, error) {
 	service.mu.Lock()
 	defer service.mu.Unlock()
@@ -16,6 +18,12 @@ func (service *LibraryService) GetKobo(ctx context.Context) (kobo.Status, error)
 func (service *LibraryService) EjectKobo(ctx context.Context, key string) error {
 	service.mu.Lock()
 	defer service.mu.Unlock()
+	if s := service.wifi; s != nil {
+		if !s.gate.TryLock() {
+			return errKoboEjectDuringSync
+		}
+		defer s.gate.Unlock()
+	}
 	return kobo.Eject(ctx, key)
 }
 

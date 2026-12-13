@@ -225,3 +225,22 @@ func (b *signaledBody) Read(buf []byte) (int, error) {
 	}
 	return b.ReadCloser.Read(buf)
 }
+
+func TestEjectKoboDuringWiFiSync(t *testing.T) {
+	session := &koboSession{}
+	service := &LibraryService{wifi: session}
+	session.gate.RLock()
+	defer session.gate.RUnlock()
+
+	if err := service.EjectKobo(t.Context(), ""); !errors.Is(err, errKoboEjectDuringSync) {
+		t.Fatalf("eject during Wi-Fi sync returned %v", err)
+	}
+}
+
+func TestGetKoboWiFiWithoutLibrary(t *testing.T) {
+	service := &LibraryService{wifi: &koboSession{}}
+	status, err := service.GetKoboWiFi(t.Context())
+	if err == nil || status.Enabled {
+		t.Fatalf("Wi-Fi status without a library returned %+v, %v", status, err)
+	}
+}

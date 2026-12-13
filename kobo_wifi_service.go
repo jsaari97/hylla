@@ -113,6 +113,10 @@ func (service *LibraryService) GetKoboWiFi(ctx context.Context) (KoboWiFiStatus,
 	if service.wifi == nil {
 		return status, nil
 	}
+	lib := service.current
+	if lib == nil {
+		return status, errors.New("open a library first")
+	}
 	s := service.wifi
 	status.PairingID = s.id
 	select {
@@ -122,15 +126,15 @@ func (service *LibraryService) GetKoboWiFi(ctx context.Context) (KoboWiFiStatus,
 		status.Enabled = true
 	}
 	var err error
-	status.Requests, err = storage.KoboRequests(ctx, service.current.DB, s.id)
+	status.Requests, err = storage.KoboRequests(ctx, lib.DB, s.id)
 	if err != nil {
 		return status, err
 	}
-	status.Results, err = storage.RecentKoboResults(ctx, service.current.DB, s.id)
+	status.Results, err = storage.RecentKoboResults(ctx, lib.DB, s.id)
 	if err != nil {
 		return status, err
 	}
-	status.Inventory, err = storage.LastKoboInventory(ctx, service.current.DB, s.id)
+	status.Inventory, err = storage.LastKoboInventory(ctx, lib.DB, s.id)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
